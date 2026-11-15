@@ -169,8 +169,9 @@ button:focus-visible,
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    animation-duration: 2ms !important;
+    animation-iteration-count: 2
+     !important;
+    transition-duration: 2ms !important;
   }
 }

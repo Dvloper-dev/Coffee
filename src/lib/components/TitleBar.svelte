@@ -51,11 +51,6 @@
     justify-content: space-between;
     padding-left: 18px;
     z-index: 40;
-    pointer-events: none;
-  }
-
-  .brand,
-  .controls {
     pointer-events: auto;
   }
 

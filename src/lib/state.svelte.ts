@@ -357,7 +357,7 @@ class CoffeeState {
     this.positionMs = 0;
     this.durationMs = track.durationMs;
 
-    await engine.load(assetUrl(track.path));
+    engine.load(assetUrl(track.path));
     this.applyAudioSettings();
 
     try {
@@ -414,7 +414,7 @@ class CoffeeState {
       this.current = track;
       this.positionMs = 0;
       this.durationMs = track.durationMs;
-      await engine.load(assetUrl(track.path));
+      engine.load(assetUrl(track.path));
       this.applyAudioSettings();
       await engine.play();
       void markPlayed(track.id);
@@ -438,7 +438,7 @@ class CoffeeState {
       this.current = track;
       this.positionMs = 0;
       this.durationMs = track.durationMs;
-      await engine.load(assetUrl(track.path));
+      engine.load(assetUrl(track.path));
       this.applyAudioSettings();
       await engine.play();
       void this.loadLyrics(track);

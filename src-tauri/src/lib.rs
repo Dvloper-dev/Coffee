@@ -113,8 +113,8 @@ fn background_info(path: String) -> Result<BackgroundInfo, String> {
 }
 
 #[tauri::command]
-fn extract_theme(path: String) -> Result<palette::Theme, String> {
-    palette::extract(&PathBuf::from(path)).map_err(|e| e.to_string())
+fn image_tone(path: String) -> Result<palette::ImageTone, String> {
+    palette::read_tone(&PathBuf::from(path)).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -292,16 +292,6 @@ fn remove_from_playlist(
 }
 
 #[tauri::command]
-fn reorder_playlist(
-    state: State<'_, AppState>,
-    playlist_id: i64,
-    track_ids: Vec<i64>,
-) -> Result<(), String> {
-    let mut conn = state.db.lock().map_err(|_| "database busy".to_string())?;
-    db::reorder_playlist(&mut conn, playlist_id, &track_ids)
-}
-
-#[tauri::command]
 fn delete_track(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -321,12 +311,6 @@ fn delete_track(
 
     let _ = app.emit("library:track-removed", id);
     Ok(())
-}
-
-#[tauri::command]
-fn restore_track(state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
-    db::restore(&conn, id)
 }
 
 #[tauri::command]
@@ -466,7 +450,7 @@ fn list_fonts(state: State<'_, AppState>) -> Result<Vec<FontEntry>, String> {
             });
         }
     }
-    fonts.sort_by(|a, b| a.family.to_lowercase().cmp(&b.family.to_lowercase()));
+    fonts.sort_by_key(|entry| entry.family.to_lowercase());
     Ok(fonts)
 }
 
@@ -507,10 +491,12 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             default_background,
             background_info,
-            extract_theme,
+            image_tone,
             reveal_window,
             report,
             get_settings,
@@ -527,9 +513,7 @@ pub fn run() {
             delete_playlist,
             add_to_playlist,
             remove_from_playlist,
-            reorder_playlist,
             delete_track,
-            restore_track,
             set_favorite,
             mark_played,
             start_download,
@@ -545,7 +529,7 @@ pub fn run() {
             let paths = Paths::resolve(&handle);
             let settings = Settings::load(&paths.settings_file, &paths.library);
             let connection = db::open(&paths.database_file)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                .map_err(std::io::Error::other)?;
             let discord = DiscordRpc::new(settings.discord.application_id.clone());
 
             app.manage(AppState {

@@ -16,7 +16,6 @@ export type IconName =
   | "lyrics"
   | "search"
   | "trash"
-  | "chevron"
   | "minimize"
   | "maximize"
   | "restore"
@@ -27,7 +26,6 @@ export type IconName =
   | "folder"
   | "link"
   | "check"
-  | "queue"
   | "wave"
   | "home";
 
@@ -61,7 +59,6 @@ export const ICONS: Record<IconName, string[]> = {
   lyrics: ["M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3"],
   search: ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z", "m21 21-4.3-4.3"],
   trash: ["M3 6h18", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M10 11v6", "M14 11v6"],
-  chevron: ["m9 18 6-6-6-6"],
   minimize: ["M5 12h14"],
   maximize: ["M5 5h14v14H5z"],
   restore: ["M8 8h11v11H8z", "M16 8V5H5v11h3"],
@@ -77,7 +74,6 @@ export const ICONS: Record<IconName, string[]> = {
   folder: ["M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.5L10 3.5H4a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2Z"],
   link: ["M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7", "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"],
   check: ["m20 6-11 11-5-5"],
-  queue: ["M3 6h13", "M3 12h9", "M3 18h9", "M17 11v9", "M21 13v5", "M17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"],
   wave: ["M2 12h3", "M7 7v10", "M12 3v18", "M17 7v10", "M22 12h-3"],
   home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5", "M9.5 21v-6h5v6"]
 };

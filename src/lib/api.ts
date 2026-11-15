@@ -160,12 +160,9 @@ export const addToPlaylist = (playlistId: number, trackIds: number[]) =>
   invoke<void>("add_to_playlist", { playlistId, trackIds });
 export const removeFromPlaylist = (playlistId: number, trackId: number) =>
   invoke<void>("remove_from_playlist", { playlistId, trackId });
-export const reorderPlaylist = (playlistId: number, trackIds: number[]) =>
-  invoke<void>("reorder_playlist", { playlistId, trackIds });
 
 export const deleteTrack = (id: number, hard: boolean) =>
   invoke<void>("delete_track", { id, hard });
-export const restoreTrack = (id: number) => invoke<void>("restore_track", { id });
 export const setFavorite = (id: number, value: boolean) =>
   invoke<void>("set_favorite", { id, value });
 export const markPlayed = (id: number) => invoke<void>("mark_played", { id });

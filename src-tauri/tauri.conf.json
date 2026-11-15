@@ -36,8 +36,20 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU0N0I4QjNBQ0NDRUZGMjcKUldRbi84N01Pb3Q3VktFYnhhdjcvcTJsU0ZaRXIrR3ZneWZHVGphMVVXOHhXN2VSUmFpbnZjVnkK",
+      "endpoints": [
+        "https://github.com/liuxium-labs/Coffee/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
     "resources": ["../assets/**/*"],

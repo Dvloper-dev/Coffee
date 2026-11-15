@@ -10,11 +10,17 @@
   import PlayerBar from "./lib/components/PlayerBar.svelte";
   import { app } from "./lib/state.svelte";
   import {
-    applyTheme,
+    initialUpdateState,
+    restartIntoUpdate,
+    watchForUpdates,
+    type UpdateState
+  } from "./lib/updater";
+  import {
+    applyTone,
     decodeImage,
-    extractTheme,
     loadDefaultBackground,
     readBackgroundInfo,
+    readImageTone,
     toAssetUrl,
     type BackgroundInfo
   } from "./lib/theme";
@@ -39,6 +45,7 @@
   let chrome = $state(true);
   let pinned = $state(false);
   let idleTimer = 0;
+  let update = $state<UpdateState>({ ...initialUpdateState });
 
   const bg = $derived(app.settings?.background ?? null);
   const canHide = $derived(active === "home" && !app.lyricsOpen && !pinned);
@@ -102,8 +109,7 @@
 
   async function applyBackground(info: BackgroundInfo): Promise<void> {
     const url = toAssetUrl(info.path);
-    const theme = await extractTheme(info.path);
-    applyTheme(theme);
+    applyTone(await readImageTone(info.path));
     await decodeImage(url);
     background = info;
     imageUrl = url;
@@ -120,6 +126,11 @@
 
   async function boot(): Promise<void> {
     const started = performance.now();
+
+    watchForUpdates((patch) => {
+      update = { ...update, ...patch };
+    });
+
     try {
       await app.init();
       status = "Reading your library";
@@ -180,6 +191,7 @@
 <div class="shell">
   <div
     class="backdrop"
+    data-tauri-drag-region
     class:ready
     style="--focal-x: {bg?.focalX ?? 50}%; --focal-y: {bg?.focalY ?? 50}%; --bg-blur: {bg?.blur ??
       0}px; --bg-brightness: {bg?.brightness ?? 1}"
@@ -195,7 +207,7 @@
     <main class="main">
       <div class="surface">
         {#if active === "home"}
-          <div class="home-spacer"></div>
+          <div class="home-spacer" data-tauri-drag-region></div>
         {:else if active === "library"}
           <LibraryView />
         {:else if active === "playlists"}
@@ -255,6 +267,19 @@
 
   {#if failure && splashGone}
     <div class="failure">{failure}</div>
+  {/if}
+
+  {#if splashGone && (update.stage === "downloading" || update.stage === "ready")}
+    <div class="update">
+      {#if update.stage === "downloading"}
+        <span class="update-text">Downloading {update.version}</span>
+        <div class="update-track"><span style="width: {update.percent}%"></span></div>
+      {:else}
+        <span class="update-text">{update.message}</span>
+        <button onclick={() => void restartIntoUpdate()}>Restart</button>
+        <button class="muted" onclick={() => (update = { ...update, stage: "idle" })}>Later</button>
+      {/if}
+    </div>
   {/if}
 
   <span class="credit">{background?.name ?? ""}</span>
@@ -468,6 +493,63 @@
     color: #fff;
     background: #b4262a;
     box-shadow: var(--shadow-md);
+  }
+
+  .update {
+    position: absolute;
+    right: var(--gutter);
+    bottom: 100px;
+    z-index: 78;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 16px;
+    border-radius: var(--r-pill);
+    background: rgba(10, 10, 10, 0.92);
+    box-shadow: var(--shadow-md), inset 0 0 0 1px var(--border);
+    animation: coffee-rise var(--dur-base) var(--ease-out-expo) both;
+  }
+
+  .update-text {
+    font-size: 12.5px;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .update-track {
+    width: 90px;
+    height: 4px;
+    border-radius: var(--r-pill);
+    background: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+
+  .update-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width var(--dur-base) var(--ease-smooth);
+  }
+
+  .update button {
+    height: 26px;
+    padding: 0 13px;
+    border-radius: var(--r-pill);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-contrast);
+    background: var(--accent);
+    transition: transform var(--dur-fast) var(--ease-out-back);
+  }
+
+  .update button:hover {
+    transform: scale(1.05);
+  }
+
+  .update button.muted {
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.1);
   }
 
   .credit {

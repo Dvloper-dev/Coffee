@@ -8,7 +8,7 @@ function relay(level: string, message: string): void {
 }
 
 window.addEventListener("error", (event) => {
-  relay("error", `${event.message} at ${event.filename}:${event.lineno}:${event.colno}`);
+  relay("error", `${event.message} a ${event.filename}:${event.lineno}:${event.colno}`);
 });
 
 window.addEventListener("unhandledrejection", (event) => {

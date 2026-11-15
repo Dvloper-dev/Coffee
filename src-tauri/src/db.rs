@@ -239,12 +239,6 @@ pub fn soft_delete(conn: &Connection, id: i64) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-pub fn restore(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("UPDATE tracks SET deleted = 0 WHERE id = ?1", params![id])
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
 pub fn purge(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute("DELETE FROM tracks WHERE id = ?1", params![id])
         .map(|_| ())
@@ -385,14 +379,3 @@ pub fn remove_from_playlist(
     .map_err(|e| e.to_string())
 }
 
-pub fn reorder_playlist(conn: &mut Connection, playlist_id: i64, ids: &[i64]) -> Result<(), String> {
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    for (index, track_id) in ids.iter().enumerate() {
-        tx.execute(
-            "UPDATE playlist_tracks SET position = ?3 WHERE playlist_id = ?1 AND track_id = ?2",
-            params![playlist_id, track_id, index as i64],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    tx.commit().map_err(|e| e.to_string())
-}
