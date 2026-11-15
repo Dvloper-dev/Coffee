@@ -10,12 +10,13 @@
   import { BASS_MAX, BASS_MIN, EQ_BANDS, SPEED_MAX, SPEED_MIN } from "../audio";
 
   interface Props {
-    onBackground: (path: string) => void;
+    onBackground: (path: string | null) => void;
   }
 
   let { onBackground }: Props = $props();
 
   let fonts = $state<FontEntry[]>([]);
+  let confirmingReset = $state(false);
 
   const audio = $derived(app.settings?.audio ?? null);
   const settings = $derived(app.settings);
@@ -85,6 +86,25 @@
     }
     next[index] = value;
     app.patchAudio({ eq: next });
+  }
+
+  function useDefaultBackground() {
+    if (!app.settings) {
+      return;
+    }
+    app.patchSettings({
+      background: { ...app.settings.background, path: null, focalX: 50, focalY: 50, blur: 0, brightness: 1 }
+    });
+    onBackground(null);
+  }
+
+  async function resetEverything() {
+    const fresh = await app.resetAll();
+    confirmingReset = false;
+    if (fresh) {
+      await applyFonts(fonts, fresh.fonts);
+      onBackground(fresh.background.path);
+    }
   }
 
   function resetSound() {
@@ -235,9 +255,18 @@
             <span>Background image</span>
             <small>{settings.background.path ?? "Using the bundled default"}</small>
           </div>
-          <button class="pill" onclick={chooseBackground}>
-            <Icon name="folder" size={14} /> Choose
-          </button>
+          <div class="row-actions">
+            <button class="pill" onclick={chooseBackground}>
+              <Icon name="folder" size={14} /> Choose
+            </button>
+            <button
+              class="pill"
+              onclick={useDefaultBackground}
+              disabled={settings.background.path === null}
+            >
+              <Icon name="refresh" size={14} /> Default
+            </button>
+          </div>
         </div>
 
         <Slider
@@ -470,6 +499,33 @@
           </span>
         </label>
       </article>
+
+      <article class="card danger-card">
+        <div class="card-head">
+          <h3><Icon name="refresh" size={16} /> Reset</h3>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <span>Reset everything</span>
+            <small>
+              Sound, background, fonts, Discord and download options go back to defaults. Your
+              tracks and playlists are untouched.
+            </small>
+          </div>
+
+          {#if confirmingReset}
+            <div class="row-actions">
+              <button class="pill danger" onclick={resetEverything}>Confirm</button>
+              <button class="pill" onclick={() => (confirmingReset = false)}>Cancel</button>
+            </div>
+          {:else}
+            <button class="pill" onclick={() => (confirmingReset = true)}>
+              <Icon name="refresh" size={14} /> Reset
+            </button>
+          {/if}
+        </div>
+      </article>
     {/if}
   </div>
 </section>
@@ -615,7 +671,20 @@
   }
 
   .pill:disabled {
-    opacity: 0.55;
+    opacity: 0.4;
+  }
+
+  .pill.danger {
+    color: #fff;
+    background: #b4262a;
+  }
+
+  .pill.danger:hover {
+    background: #c92f33;
+  }
+
+  .danger-card {
+    box-shadow: inset 0 0 0 1px rgba(224, 105, 109, 0.3);
   }
 
   .toggle {

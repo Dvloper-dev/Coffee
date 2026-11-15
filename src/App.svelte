@@ -116,9 +116,9 @@
     imageUrl = url;
   }
 
-  async function changeBackground(path: string): Promise<void> {
+  async function changeBackground(path: string | null): Promise<void> {
     try {
-      const info = await readBackgroundInfo(path);
+      const info = path === null ? await loadDefaultBackground() : await readBackgroundInfo(path);
       await applyBackground(info);
     } catch (error) {
       app.toast(String(error), "error");

@@ -141,6 +141,7 @@ export const assetUrl = (path: string): string => convertFileSrc(path);
 
 export const getSettings = () => invoke<Settings>("get_settings");
 export const saveSettings = (value: Settings) => invoke<Settings>("save_settings", { value });
+export const resetSettings = () => invoke<Settings>("reset_settings");
 export const getEnvironment = () => invoke<Environment>("environment");
 export const getToolStatus = () => invoke<ToolStatus>("tools_status");
 

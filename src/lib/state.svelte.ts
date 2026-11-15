@@ -15,6 +15,7 @@ import {
   markPlayed,
   removeFromPlaylist,
   renamePlaylist,
+  resetSettings,
   saveSettings,
   scanLibrary,
   setFavorite,
@@ -305,6 +306,19 @@ class CoffeeState {
       this.settings = saved;
     } catch (error) {
       this.toast(String(error), "error");
+    }
+  }
+
+  async resetAll(): Promise<Settings | null> {
+    try {
+      const fresh = await resetSettings();
+      this.settings = fresh;
+      this.applyAudioSettings();
+      this.toast("Settings reset to defaults", "success");
+      return fresh;
+    } catch (error) {
+      this.toast(String(error), "error");
+      return null;
     }
   }
 

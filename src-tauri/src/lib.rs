@@ -174,6 +174,30 @@ async fn save_settings(
 }
 
 #[tauri::command]
+async fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settings, String> {
+    let mut next = Settings {
+        library_paths: vec![state.paths.library.to_string_lossy().to_string()],
+        ..Settings::default()
+    };
+    next.clamp();
+    next.save(&state.paths.settings_file)?;
+
+    if let Ok(mut rpc) = state.rpc.lock() {
+        rpc.set_application_id(next.discord.application_id.clone());
+    }
+
+    let mut guard = state
+        .settings
+        .write()
+        .map_err(|_| "settings lock poisoned".to_string())?;
+    *guard = next.clone();
+    drop(guard);
+
+    let _ = app.emit("settings:changed", &next);
+    Ok(next)
+}
+
+#[tauri::command]
 fn environment(state: State<'_, AppState>) -> Environment {
     Environment {
         library_path: state.paths.library.to_string_lossy().to_string(),
@@ -508,6 +532,7 @@ pub fn run() {
             report,
             get_settings,
             save_settings,
+            reset_settings,
             environment,
             tools_status,
             scan_library,
