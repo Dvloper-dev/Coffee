@@ -25,3 +25,7 @@ fonts/
 Thumbs.db
 
 src-tauri/gen/schemas/
+
+src-tauri/icons/android/
+src-tauri/icons/ios/
+a.readme
