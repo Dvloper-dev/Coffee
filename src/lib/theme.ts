@@ -32,6 +32,7 @@ export function applyTone(tone: ImageTone): void {
 }
 
 export const loadDefaultBackground = () => invoke<BackgroundInfo>("default_background");
+export const loadBundledBackground = () => invoke<BackgroundInfo>("bundled_background");
 export const readBackgroundInfo = (path: string) =>
   invoke<BackgroundInfo>("background_info", { path });
 export const readImageTone = (path: string) => invoke<ImageTone>("image_tone", { path });

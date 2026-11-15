@@ -19,6 +19,7 @@
   import {
     applyTone,
     decodeImage,
+    loadBundledBackground,
     loadDefaultBackground,
     readBackgroundInfo,
     readImageTone,
@@ -118,7 +119,7 @@
 
   async function changeBackground(path: string | null): Promise<void> {
     try {
-      const info = path === null ? await loadDefaultBackground() : await readBackgroundInfo(path);
+      const info = path === null ? await loadBundledBackground() : await readBackgroundInfo(path);
       await applyBackground(info);
     } catch (error) {
       app.toast(String(error), "error");

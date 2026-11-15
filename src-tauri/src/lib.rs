@@ -115,6 +115,13 @@ async fn default_background(
 }
 
 #[tauri::command]
+async fn bundled_background(app: AppHandle) -> Result<BackgroundInfo, String> {
+    let path = resolve_asset(&app, "backgrounds/cat-listening.png")
+        .ok_or_else(|| "default background is missing".to_string())?;
+    read_background(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 async fn background_info(path: String) -> Result<BackgroundInfo, String> {
     read_background(path)
 }
@@ -527,6 +534,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             default_background,
             background_info,
+            bundled_background,
             image_tone,
             reveal_window,
             report,

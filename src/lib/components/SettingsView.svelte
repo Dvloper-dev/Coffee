@@ -88,13 +88,14 @@
     app.patchAudio({ eq: next });
   }
 
-  function useDefaultBackground() {
+  async function useDefaultBackground() {
     if (!app.settings) {
       return;
     }
     app.patchSettings({
       background: { ...app.settings.background, path: null, focalX: 50, focalY: 50, blur: 0, brightness: 1 }
     });
+    await app.persist();
     onBackground(null);
   }
 
