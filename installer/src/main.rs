@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 const OWNER_REPO: &str = "liuxium-labs/Coffee";
-const ASSET_X64: &str = "Coffee_x64-setup.exe";
-const ASSET_ARM64: &str = "Coffee_arm64-setup.exe";
+const ASSET_X64: &str = "Coffee-Installer-x86_64.exe";
+const ASSET_ARM64: &str = "Coffee-Installer-Arm_Aarch64.exe";
 
 fn native_architecture() -> &'static str {
     let reported = std::env::var("PROCESSOR_ARCHITEW6432")

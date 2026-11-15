@@ -69,11 +69,17 @@ fn humanize_eta(raw: &str) -> String {
 }
 
 pub fn tool_available(tool: &str) -> bool {
-    let mut command = Command::new(tool);
-    command.arg("--version").stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
-    command.status().map(|s| s.success()).unwrap_or(false)
+    let Ok(paths) = std::env::var("PATH") else {
+        return false;
+    };
+
+    let candidates = [format!("{}.exe", tool), format!("{}.cmd", tool), tool.to_string()];
+
+    std::env::split_paths(&paths).any(|dir| {
+        candidates
+            .iter()
+            .any(|name| dir.join(name).is_file())
+    })
 }
 
 pub fn run(app: AppHandle, id: String, request: DownloadRequest, target: &Path) -> DownloadOutcome {

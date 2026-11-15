@@ -76,29 +76,7 @@ fn resolve_asset(app: &AppHandle, relative: &str) -> Option<PathBuf> {
     None
 }
 
-#[tauri::command]
-fn default_background(app: AppHandle, state: State<'_, AppState>) -> Result<BackgroundInfo, String> {
-    let configured = state
-        .settings
-        .read()
-        .map_err(|_| "settings lock poisoned".to_string())?
-        .background
-        .path
-        .clone();
-
-    if let Some(path) = configured {
-        if PathBuf::from(&path).exists() {
-            return background_info(path);
-        }
-    }
-
-    let path = resolve_asset(&app, "backgrounds/cat-listening.png")
-        .ok_or_else(|| "default background is missing".to_string())?;
-    background_info(path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-fn background_info(path: String) -> Result<BackgroundInfo, String> {
+fn read_background(path: String) -> Result<BackgroundInfo, String> {
     let p = PathBuf::from(&path);
     let dims = image::image_dimensions(&p).map_err(|e| e.to_string())?;
     Ok(BackgroundInfo {
@@ -113,7 +91,36 @@ fn background_info(path: String) -> Result<BackgroundInfo, String> {
 }
 
 #[tauri::command]
-fn image_tone(path: String) -> Result<palette::ImageTone, String> {
+async fn default_background(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<BackgroundInfo, String> {
+    let configured = state
+        .settings
+        .read()
+        .map_err(|_| "settings lock poisoned".to_string())?
+        .background
+        .path
+        .clone();
+
+    if let Some(path) = configured {
+        if PathBuf::from(&path).exists() {
+            return read_background(path);
+        }
+    }
+
+    let path = resolve_asset(&app, "backgrounds/cat-listening.png")
+        .ok_or_else(|| "default background is missing".to_string())?;
+    read_background(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn background_info(path: String) -> Result<BackgroundInfo, String> {
+    read_background(path)
+}
+
+#[tauri::command]
+async fn image_tone(path: String) -> Result<palette::ImageTone, String> {
     palette::read_tone(&PathBuf::from(path)).map_err(|e| e.to_string())
 }
 
@@ -129,7 +136,7 @@ fn report(level: String, message: String) {
 }
 
 #[tauri::command]
-fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
+async fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
     state
         .settings
         .read()
@@ -138,7 +145,7 @@ fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
 }
 
 #[tauri::command]
-fn save_settings(
+async fn save_settings(
     app: AppHandle,
     state: State<'_, AppState>,
     value: Settings,
@@ -178,7 +185,7 @@ fn environment(state: State<'_, AppState>) -> Environment {
 }
 
 #[tauri::command]
-fn tools_status() -> ToolStatus {
+async fn tools_status() -> ToolStatus {
     ToolStatus {
         yt_dlp: download::tool_available("yt-dlp"),
         ffmpeg: download::tool_available("ffmpeg"),
@@ -186,7 +193,7 @@ fn tools_status() -> ToolStatus {
 }
 
 #[tauri::command]
-fn scan_library(app: AppHandle, state: State<'_, AppState>) -> Result<ScanReport, String> {
+async fn scan_library(app: AppHandle, state: State<'_, AppState>) -> Result<ScanReport, String> {
     let roots = state
         .settings
         .read()
@@ -202,31 +209,31 @@ fn scan_library(app: AppHandle, state: State<'_, AppState>) -> Result<ScanReport
 }
 
 #[tauri::command]
-fn list_tracks(state: State<'_, AppState>) -> Result<Vec<Track>, String> {
+async fn list_tracks(state: State<'_, AppState>) -> Result<Vec<Track>, String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::list_tracks(&conn)
 }
 
 #[tauri::command]
-fn list_playlists(state: State<'_, AppState>) -> Result<Vec<Playlist>, String> {
+async fn list_playlists(state: State<'_, AppState>) -> Result<Vec<Playlist>, String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::list_playlists(&conn)
 }
 
 #[tauri::command]
-fn playlist_tracks(state: State<'_, AppState>, playlist_id: i64) -> Result<Vec<Track>, String> {
+async fn playlist_tracks(state: State<'_, AppState>, playlist_id: i64) -> Result<Vec<Track>, String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::playlist_tracks(&conn, playlist_id)
 }
 
 #[tauri::command]
-fn create_playlist(state: State<'_, AppState>, name: String) -> Result<i64, String> {
+async fn create_playlist(state: State<'_, AppState>, name: String) -> Result<i64, String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::create_playlist(&conn, name.trim())
 }
 
 #[tauri::command]
-fn set_playlist_cover(
+async fn set_playlist_cover(
     state: State<'_, AppState>,
     id: i64,
     cover: Option<String>,
@@ -257,19 +264,19 @@ fn set_playlist_cover(
 }
 
 #[tauri::command]
-fn rename_playlist(state: State<'_, AppState>, id: i64, name: String) -> Result<(), String> {
+async fn rename_playlist(state: State<'_, AppState>, id: i64, name: String) -> Result<(), String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::rename_playlist(&conn, id, name.trim())
 }
 
 #[tauri::command]
-fn delete_playlist(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+async fn delete_playlist(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::delete_playlist(&conn, id)
 }
 
 #[tauri::command]
-fn add_to_playlist(
+async fn add_to_playlist(
     state: State<'_, AppState>,
     playlist_id: i64,
     track_ids: Vec<i64>,
@@ -282,7 +289,7 @@ fn add_to_playlist(
 }
 
 #[tauri::command]
-fn remove_from_playlist(
+async fn remove_from_playlist(
     state: State<'_, AppState>,
     playlist_id: i64,
     track_id: i64,
@@ -292,7 +299,7 @@ fn remove_from_playlist(
 }
 
 #[tauri::command]
-fn delete_track(
+async fn delete_track(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
@@ -314,13 +321,13 @@ fn delete_track(
 }
 
 #[tauri::command]
-fn set_favorite(state: State<'_, AppState>, id: i64, value: bool) -> Result<(), String> {
+async fn set_favorite(state: State<'_, AppState>, id: i64, value: bool) -> Result<(), String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::set_favorite(&conn, id, value)
 }
 
 #[tauri::command]
-fn mark_played(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+async fn mark_played(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     db::mark_played(&conn, id)
 }
@@ -396,7 +403,7 @@ fn start_download(
 }
 
 #[tauri::command]
-fn update_presence(state: State<'_, AppState>, presence: Presence) -> Result<bool, String> {
+async fn update_presence(state: State<'_, AppState>, presence: Presence) -> Result<bool, String> {
     let settings = state
         .settings
         .read()
@@ -419,14 +426,14 @@ fn update_presence(state: State<'_, AppState>, presence: Presence) -> Result<boo
 }
 
 #[tauri::command]
-fn clear_presence(state: State<'_, AppState>) -> Result<(), String> {
+async fn clear_presence(state: State<'_, AppState>) -> Result<(), String> {
     let mut rpc = state.rpc.lock().map_err(|_| "rpc busy".to_string())?;
     let _ = rpc.clear();
     Ok(())
 }
 
 #[tauri::command]
-fn list_fonts(state: State<'_, AppState>) -> Result<Vec<FontEntry>, String> {
+async fn list_fonts(state: State<'_, AppState>) -> Result<Vec<FontEntry>, String> {
     let mut fonts = Vec::new();
     let dir = &state.paths.fonts;
     if let Ok(entries) = std::fs::read_dir(dir) {
@@ -455,7 +462,7 @@ fn list_fonts(state: State<'_, AppState>) -> Result<Vec<FontEntry>, String> {
 }
 
 #[tauri::command]
-fn import_file(state: State<'_, AppState>, source: String, kind: String) -> Result<String, String> {
+async fn import_file(state: State<'_, AppState>, source: String, kind: String) -> Result<String, String> {
     let from = PathBuf::from(&source);
     if !from.exists() {
         return Err("file not found".to_string());
@@ -474,13 +481,13 @@ fn import_file(state: State<'_, AppState>, source: String, kind: String) -> Resu
 }
 
 #[tauri::command]
-fn read_lyrics(state: State<'_, AppState>, key: String) -> Option<String> {
+async fn read_lyrics(state: State<'_, AppState>, key: String) -> Result<Option<String>, String> {
     let path = state.paths.lyrics.join(format!("{}.lrc", key));
-    std::fs::read_to_string(path).ok()
+    Ok(std::fs::read_to_string(path).ok())
 }
 
 #[tauri::command]
-fn write_lyrics(state: State<'_, AppState>, key: String, content: String) -> Result<(), String> {
+async fn write_lyrics(state: State<'_, AppState>, key: String, content: String) -> Result<(), String> {
     let path = state.paths.lyrics.join(format!("{}.lrc", key));
     std::fs::write(path, content).map_err(|e| e.to_string())
 }

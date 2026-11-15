@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import TitleBar from "./lib/components/TitleBar.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
   import Splash from "./lib/components/Splash.svelte";
@@ -174,7 +175,7 @@
     wake();
   }
 
-  $effect(() => {
+  onMount(() => {
     void boot();
   });
 </script>
