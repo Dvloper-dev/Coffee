@@ -211,6 +211,55 @@ pub fn scan(conn: &Connection, roots: &[PathBuf], art_dir: &Path) -> Result<Scan
     Ok(report)
 }
 
+pub fn is_audio_file(path: &Path) -> bool {
+    is_audio(path)
+}
+
+fn unique_target(dir: &Path, name: &str) -> PathBuf {
+    let candidate = dir.join(name);
+    if !candidate.exists() {
+        return candidate;
+    }
+
+    let stem = Path::new(name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "track".to_string());
+    let extension = Path::new(name)
+        .extension()
+        .map(|s| format!(".{}", s.to_string_lossy()))
+        .unwrap_or_default();
+
+    for index in 2..1000 {
+        let next = dir.join(format!("{} ({}){}", stem, index, extension));
+        if !next.exists() {
+            return next;
+        }
+    }
+
+    dir.join(format!("{}-{}{}", stem, crate::db::now(), extension))
+}
+
+pub fn import_file(source: &Path, library: &Path) -> Result<Option<PathBuf>, String> {
+    if !source.is_file() || !is_audio(source) {
+        return Ok(None);
+    }
+
+    if source.starts_with(library) {
+        return Ok(Some(source.to_path_buf()));
+    }
+
+    let name = source
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .ok_or_else(|| "invalid file name".to_string())?;
+
+    std::fs::create_dir_all(library).map_err(|e| e.to_string())?;
+    let target = unique_target(library, &name);
+    std::fs::copy(source, &target).map_err(|e| e.to_string())?;
+    Ok(Some(target))
+}
+
 pub fn delete_file(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Ok(());

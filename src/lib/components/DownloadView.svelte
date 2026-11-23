@@ -1,9 +1,54 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import Icon from "./Icon.svelte";
   import { app } from "../state.svelte";
 
+  const AUDIO_EXTENSIONS = [
+    "mp3",
+    "flac",
+    "wav",
+    "ogg",
+    "opus",
+    "m4a",
+    "aac",
+    "wma",
+    "aiff",
+    "aif",
+    "alac"
+  ];
+
   let url = $state("");
   let playlist = $state(false);
+  let hovering = $state(false);
+
+  async function pickFiles() {
+    const picked = await open({
+      multiple: true,
+      filters: [{ name: "Audio", extensions: AUDIO_EXTENSIONS }]
+    });
+    if (Array.isArray(picked) && picked.length > 0) {
+      await app.importFiles(picked);
+    }
+  }
+
+  onMount(() => {
+    const pending = getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type === "over") {
+        hovering = true;
+      } else if (event.payload.type === "drop") {
+        hovering = false;
+        void app.importFiles(event.payload.paths);
+      } else {
+        hovering = false;
+      }
+    });
+
+    return () => {
+      void pending.then((unlisten) => unlisten());
+    };
+  });
 
   async function submit() {
     const value = url.trim();
@@ -69,6 +114,23 @@
         <p class="warn">yt-dlp was not found on PATH. Install it, then restart Coffee.</p>
       {/if}
     </form>
+
+    <div class="drop" class:hovering class:busy={app.importing}>
+      <span class="drop-mark"><Icon name="library" size={22} /></span>
+      <p class="drop-lead">
+        {#if app.importing}
+          Copying into your library
+        {:else if hovering}
+          Drop to add to your library
+        {:else}
+          Drag audio files here
+        {/if}
+      </p>
+      <p class="drop-sub">They are copied into your library folder, so the originals stay put.</p>
+      <button class="pick" onclick={pickFiles} disabled={app.importing}>
+        <Icon name="plus" size={14} /> Choose files
+      </button>
+    </div>
 
     {#if app.downloads.length > 0}
       <div class="jobs">
@@ -267,6 +329,87 @@
   .warn {
     font-size: 12px;
     color: #e0696d;
+  }
+
+  .drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 26px 20px;
+    border-radius: var(--r-md);
+    text-align: center;
+    background: rgba(0, 0, 0, 0.34);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition:
+      background var(--dur-base) var(--ease-smooth),
+      box-shadow var(--dur-base) var(--ease-smooth),
+      transform var(--dur-base) var(--ease-out-back);
+  }
+
+  .drop.hovering {
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+    transform: scale(1.008);
+  }
+
+  .drop.busy {
+    opacity: 0.75;
+  }
+
+  .drop-mark {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: var(--r-md);
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition: transform var(--dur-base) var(--ease-out-back);
+  }
+
+  .drop.hovering .drop-mark {
+    transform: translateY(-3px) scale(1.06);
+    color: var(--text-primary);
+  }
+
+  .drop-lead {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .drop-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    max-width: 320px;
+  }
+
+  .pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 6px;
+    height: 32px;
+    padding: 0 16px;
+    border-radius: var(--r-pill);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent-contrast);
+    background: var(--accent);
+    transition:
+      transform var(--dur-fast) var(--ease-out-back),
+      opacity var(--dur-fast) var(--ease-smooth);
+  }
+
+  .pick:hover:not(:disabled) {
+    transform: scale(1.04);
+  }
+
+  .pick:disabled {
+    opacity: 0.45;
   }
 
   .jobs {

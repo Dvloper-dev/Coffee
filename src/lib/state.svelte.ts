@@ -10,6 +10,7 @@ import {
   getPlaylistTracks,
   getSettings,
   getToolStatus,
+  importAudio,
   listPlaylists,
   listTracks,
   markPlayed,
@@ -83,6 +84,7 @@ class CoffeeState {
 
   query = $state("");
   scanning = $state(false);
+  importing = $state(false);
   lastScan = $state<ScanReport | null>(null);
 
   current = $state<Track | null>(null);
@@ -306,6 +308,30 @@ class CoffeeState {
       this.settings = saved;
     } catch (error) {
       this.toast(String(error), "error");
+    }
+  }
+
+  async importFiles(paths: string[]): Promise<void> {
+    if (paths.length === 0) {
+      return;
+    }
+    this.importing = true;
+    try {
+      const report = await importAudio(paths);
+      await this.refreshLibrary();
+      if (report.imported === 0) {
+        this.toast("Those files are not audio Coffee can read", "error");
+      } else {
+        const skipped = report.skipped > 0 ? `, ${report.skipped} skipped` : "";
+        this.toast(
+          `Added ${report.imported} ${report.imported === 1 ? "file" : "files"}${skipped}`,
+          "success"
+        );
+      }
+    } catch (error) {
+      this.toast(String(error), "error");
+    } finally {
+      this.importing = false;
     }
   }
 

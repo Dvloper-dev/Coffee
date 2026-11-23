@@ -169,6 +169,14 @@ export const setFavorite = (id: number, value: boolean) =>
   invoke<void>("set_favorite", { id, value });
 export const markPlayed = (id: number) => invoke<void>("mark_played", { id });
 
+export interface ImportReport {
+  imported: number;
+  skipped: number;
+  added: number;
+}
+
+export const importAudio = (paths: string[]) => invoke<ImportReport>("import_audio", { paths });
+
 export const startDownload = (url: string, playlist: boolean) =>
   invoke<string>("start_download", { url, playlist });
 

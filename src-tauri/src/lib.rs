@@ -223,6 +223,63 @@ async fn tools_status() -> ToolStatus {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportReport {
+    pub imported: usize,
+    pub skipped: usize,
+    pub added: usize,
+}
+
+#[tauri::command]
+async fn import_audio(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<ImportReport, String> {
+    let (roots, library) = {
+        let settings = state
+            .settings
+            .read()
+            .map_err(|_| "settings lock poisoned".to_string())?;
+        let roots = settings.roots();
+        let library = roots
+            .first()
+            .cloned()
+            .unwrap_or_else(|| state.paths.library.clone());
+        (roots, library)
+    };
+
+    let mut imported = 0usize;
+    let mut skipped = 0usize;
+
+    for path in paths {
+        let source = PathBuf::from(&path);
+        if !library::is_audio_file(&source) {
+            skipped += 1;
+            continue;
+        }
+        match library::import_file(&source, &library) {
+            Ok(Some(_)) => imported += 1,
+            Ok(None) => skipped += 1,
+            Err(_) => skipped += 1,
+        }
+    }
+
+    let report = {
+        let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
+        library::scan(&conn, &roots, &state.paths.art)?
+    };
+
+    let _ = app.emit("library:changed", &report);
+
+    Ok(ImportReport {
+        imported,
+        skipped,
+        added: report.added,
+    })
+}
+
 #[tauri::command]
 async fn scan_library(app: AppHandle, state: State<'_, AppState>) -> Result<ScanReport, String> {
     let roots = state
@@ -545,6 +602,7 @@ pub fn run() {
             environment,
             tools_status,
             scan_library,
+            import_audio,
             list_tracks,
             list_playlists,
             playlist_tracks,
