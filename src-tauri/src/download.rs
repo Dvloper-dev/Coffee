@@ -21,6 +21,7 @@ pub struct DownloadRequest {
     pub embed_thumbnail: bool,
     pub embed_metadata: bool,
     pub playlist: bool,
+    pub cookies_file: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,6 +128,11 @@ pub fn run(app: AppHandle, id: String, request: DownloadRequest, target: &Path) 
     if !request.playlist {
         command.arg("--no-playlist");
     }
+    if let Some(cookies) = request.cookies_file.as_ref() {
+        if !cookies.trim().is_empty() && Path::new(cookies).is_file() {
+            command.arg("--cookies").arg(cookies);
+        }
+    }
 
     command.arg(&request.url);
 
@@ -225,6 +231,9 @@ pub fn run(app: AppHandle, id: String, request: DownloadRequest, target: &Path) 
             } else {
                 title
             }
+        } else if errors.contains("confirm you") && errors.contains("not a bot") {
+            "YouTube wants a signed in session for this one. Add a cookies file in Settings."
+                .to_string()
         } else {
             errors
                 .lines()

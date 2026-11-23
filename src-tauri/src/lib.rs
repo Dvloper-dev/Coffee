@@ -394,6 +394,7 @@ fn start_download(
         quality: settings.downloads.quality.clone(),
         embed_thumbnail: settings.downloads.embed_thumbnail,
         embed_metadata: settings.downloads.embed_metadata,
+        cookies_file: settings.downloads.cookies_file.clone(),
         playlist,
     };
 

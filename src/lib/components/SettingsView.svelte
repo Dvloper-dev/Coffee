@@ -46,6 +46,18 @@
     }
   }
 
+  async function chooseCookies() {
+    const picked = await open({
+      multiple: false,
+      filters: [{ name: "Cookies", extensions: ["txt"] }]
+    });
+    if (typeof picked === "string" && app.settings) {
+      app.patchSettings({
+        downloads: { ...app.settings.downloads, cookiesFile: picked }
+      });
+    }
+  }
+
   async function importFont() {
     const picked = await open({
       multiple: false,
@@ -483,6 +495,31 @@
             {/each}
           </select>
         </label>
+
+        <div class="row">
+          <div class="row-text">
+            <span>Cookies file</span>
+            <small>
+              {settings.downloads.cookiesFile ?? "Needed only for videos YouTube gates behind a sign in"}
+            </small>
+          </div>
+          <div class="row-actions">
+            <button class="pill" onclick={chooseCookies}>
+              <Icon name="folder" size={14} /> Choose
+            </button>
+            {#if settings.downloads.cookiesFile}
+              <button
+                class="pill"
+                onclick={() =>
+                  app.patchSettings({
+                    downloads: { ...settings.downloads, cookiesFile: null }
+                  })}
+              >
+                Clear
+              </button>
+            {/if}
+          </div>
+        </div>
 
         <label class="toggle">
           <input

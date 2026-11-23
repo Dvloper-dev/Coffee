@@ -160,6 +160,8 @@ pub struct DownloadSettings {
     pub embed_thumbnail: bool,
     #[serde(default = "default_true")]
     pub embed_metadata: bool,
+    #[serde(default)]
+    pub cookies_file: Option<String>,
 }
 
 impl Default for DownloadSettings {
@@ -169,6 +171,7 @@ impl Default for DownloadSettings {
             quality: default_quality(),
             embed_thumbnail: true,
             embed_metadata: true,
+            cookies_file: None,
         }
     }
 }

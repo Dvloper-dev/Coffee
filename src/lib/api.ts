@@ -79,6 +79,7 @@ export interface DownloadSettings {
   quality: string;
   embedThumbnail: boolean;
   embedMetadata: boolean;
+  cookiesFile: string | null;
 }
 
 export interface Settings {
