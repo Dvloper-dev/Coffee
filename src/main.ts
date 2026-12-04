@@ -6,6 +6,11 @@ import "./app.css";
 const RELAY_LIMIT = 20;
 let relayed = 0;
 
+
+
+
+
+
 function relay(level: string, message: string): void {
   if (relayed >= RELAY_LIMIT) {
     return;
@@ -18,11 +23,11 @@ function relay(level: string, message: string): void {
 }
 
 window.addEventListener("error", (event) => {
-  relay("error", `${event.message} a ${event.filename}:${event.lineno}:${event.colno}`);
+  relay("error (oh shittings)", `${event.message} a ${event.filename}:${event.lineno}:${event.colno}`);
 });
 
 window.addEventListener("unhandledrejection", (event) => {
-  relay("reject", String(event.reason));
+  relay("unhandled rejection (oh shittings)", String(event.reason));
 });
 
 relay("boot", "frontend bundle evaluated");

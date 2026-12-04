@@ -56,6 +56,54 @@ fn stem_title(path: &Path) -> String {
         .unwrap_or_else(|| "Unknown".to_string())
 }
 
+fn first_youtube_url(text: &str) -> Option<String> {
+    text.split_whitespace()
+        .map(|word| word.trim_matches(|c: char| c == '"' || c == '\'' || c == '<' || c == '>'))
+        .find(|word| {
+            word.starts_with("http")
+                && (word.contains("youtube.com/watch") || word.contains("youtu.be/"))
+        })
+        .map(|word| word.to_string())
+}
+
+fn source_url(tag: &lofty::tag::Tag) -> Option<String> {
+    if let Some(comment) = tag.comment() {
+        if let Some(url) = first_youtube_url(&comment) {
+            return Some(url);
+        }
+    }
+
+    let texts: Vec<&str> = tag.items().filter_map(|item| item.value().text()).collect();
+
+    texts
+        .iter()
+        .filter(|text| !text.trim().contains(char::is_whitespace))
+        .find_map(|text| first_youtube_url(text))
+        .or_else(|| texts.iter().find_map(|text| first_youtube_url(text)))
+}
+
+pub fn youtube_id(url: &str) -> Option<String> {
+    let valid = |id: &str| {
+        id.len() == 11
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+
+    let candidate = if let Some(index) = url.find("v=") {
+        &url[index + 2..]
+    } else if let Some(index) = url.find("youtu.be/") {
+        &url[index + 9..]
+    } else if let Some(index) = url.find("/shorts/") {
+        &url[index + 8..]
+    } else {
+        &url[url.find("/embed/")? + 7..]
+    };
+
+    let id: String = candidate.chars().take(11).collect();
+    valid(&id).then_some(id)
+}
+
 fn read_metadata(path: &Path, art_dir: &Path) -> Option<TrackInput> {
     let meta = std::fs::metadata(path).ok()?;
     let modified_at = meta
@@ -90,6 +138,7 @@ fn read_metadata(path: &Path, art_dir: &Path) -> Option<TrackInput> {
         file_size: meta.len() as i64,
         modified_at,
         path: path_text.clone(),
+        source_url: None,
     };
 
     if let Some(tag) = tag {
@@ -108,6 +157,7 @@ fn read_metadata(path: &Path, art_dir: &Path) -> Option<TrackInput> {
             .get_string(&ItemKey::AlbumArtist)
             .map(|v| v.trim().to_string())
             .unwrap_or_default();
+        input.source_url = source_url(tag);
 
         if let Some(picture) = tag.pictures().first() {
             let extension = picture_extension(picture.mime_type());

@@ -223,6 +223,47 @@ async fn tools_status() -> ToolStatus {
     }
 }
 
+const COVER_SIZES: [&str; 3] = ["maxresdefault", "sddefault", "hqdefault"];
+
+#[tauri::command]
+async fn resolve_cover(state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
+    let (source, cached) = {
+        let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
+        match db::get_track(&conn, id)? {
+            Some(track) => (track.source_url, track.cover_url),
+            None => return Ok(None),
+        }
+    };
+
+    if let Some(url) = cached {
+        return Ok(Some(url));
+    }
+
+    let Some(video) = source.as_deref().and_then(library::youtube_id) else {
+        return Ok(None);
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    for size in COVER_SIZES {
+        let url = format!("https://i.ytimg.com/vi/{}/{}.jpg", video, size);
+        let found = matches!(
+            client.head(&url).send().await,
+            Ok(response) if response.status().is_success()
+        );
+        if found {
+            let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
+            db::set_cover_url(&conn, id, &url)?;
+            return Ok(Some(url));
+        }
+    }
+
+    Ok(None)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportReport {
@@ -603,6 +644,7 @@ pub fn run() {
             tools_status,
             scan_library,
             import_audio,
+            resolve_cover,
             list_tracks,
             list_playlists,
             playlist_tracks,

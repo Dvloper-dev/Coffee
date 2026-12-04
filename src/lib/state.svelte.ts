@@ -15,6 +15,7 @@ import {
   listTracks,
   markPlayed,
   removeFromPlaylist,
+  resolveCover,
   renamePlaylist,
   resetSettings,
   saveSettings,
@@ -614,17 +615,35 @@ class CoffeeState {
     this.lyricsPlain = result.plain;
   }
 
+  private covers = new Map<number, string | null>();
+
+  async coverFor(track: Track): Promise<string | null> {
+    if (track.coverUrl) {
+      return track.coverUrl;
+    }
+    if (this.covers.has(track.id)) {
+      return this.covers.get(track.id) ?? null;
+    }
+    const url = await resolveCover(track.id).catch(() => null);
+    this.covers.set(track.id, url);
+    return url;
+  }
+
   async pushPresence(): Promise<void> {
     const track = this.current;
     if (!track) {
       await clearPresence().catch(() => undefined);
       return;
     }
+    const artUrl = await this.coverFor(track);
+    if (this.current?.id !== track.id) {
+      return;
+    }
     await updatePresence({
       title: track.title,
       artist: track.artist,
       album: track.album,
-      artUrl: null,
+      artUrl,
       positionMs: Math.round(this.positionMs),
       durationMs: track.durationMs,
       playing: this.playing

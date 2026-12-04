@@ -24,6 +24,8 @@ pub struct Track {
     pub favorite: bool,
     pub file_size: i64,
     pub modified_at: i64,
+    pub source_url: Option<String>,
+    pub cover_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +55,7 @@ pub struct TrackInput {
     pub art_path: Option<String>,
     pub file_size: i64,
     pub modified_at: i64,
+    pub source_url: Option<String>,
 }
 
 pub fn open(path: &Path) -> Result<Connection, String> {
@@ -115,7 +118,35 @@ fn migrate(conn: &Connection) -> Result<(), String> {
             ON playlist_tracks(playlist_id, position);
         ",
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+
+    if !column_exists(conn, "tracks", "source_url")? {
+        conn.execute_batch(
+            "
+            ALTER TABLE tracks ADD COLUMN source_url TEXT;
+            ALTER TABLE tracks ADD COLUMN cover_url TEXT;
+            UPDATE tracks SET modified_at = 0;
+            ",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({})", table))
+        .map_err(|e| e.to_string())?;
+    let names = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?;
+    for name in names {
+        if name.map_err(|e| e.to_string())? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub fn now() -> i64 {
@@ -129,8 +160,9 @@ pub fn upsert_track(conn: &Connection, input: &TrackInput) -> Result<i64, String
     conn.execute(
         "INSERT INTO tracks (
             path, title, artist, album, album_artist, genre, year, track_no,
-            duration_ms, bitrate, sample_rate, art_path, added_at, file_size, modified_at, deleted
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 0)
+            duration_ms, bitrate, sample_rate, art_path, added_at, file_size, modified_at,
+            source_url, deleted
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 0)
          ON CONFLICT(path) DO UPDATE SET
             title = excluded.title,
             artist = excluded.artist,
@@ -145,6 +177,11 @@ pub fn upsert_track(conn: &Connection, input: &TrackInput) -> Result<i64, String
             art_path = excluded.art_path,
             file_size = excluded.file_size,
             modified_at = excluded.modified_at,
+            cover_url = CASE
+                WHEN tracks.source_url IS excluded.source_url THEN tracks.cover_url
+                ELSE NULL
+            END,
+            source_url = excluded.source_url,
             deleted = 0",
         params![
             input.path,
@@ -162,6 +199,7 @@ pub fn upsert_track(conn: &Connection, input: &TrackInput) -> Result<i64, String
             now(),
             input.file_size,
             input.modified_at,
+            input.source_url,
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -195,12 +233,23 @@ fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         favorite: row.get::<_, i64>("favorite")? != 0,
         file_size: row.get("file_size")?,
         modified_at: row.get("modified_at")?,
+        source_url: row.get("source_url")?,
+        cover_url: row.get("cover_url")?,
     })
+}
+
+pub fn set_cover_url(conn: &Connection, id: i64, url: &str) -> Result<(), String> {
+    conn.execute(
+        "UPDATE tracks SET cover_url = ?2 WHERE id = ?1",
+        params![id, url],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 const TRACK_COLUMNS: &str = "id, path, title, artist, album, album_artist, genre, year, track_no,
      duration_ms, bitrate, sample_rate, art_path, added_at, play_count, last_played_at,
-     favorite, file_size, modified_at";
+     favorite, file_size, modified_at, source_url, cover_url";
 
 pub fn list_tracks(conn: &Connection) -> Result<Vec<Track>, String> {
     let sql = format!(

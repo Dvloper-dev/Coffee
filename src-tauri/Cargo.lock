@@ -494,6 +494,7 @@ dependencies = [
  "dirs 6.0.0",
  "image",
  "lofty",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",

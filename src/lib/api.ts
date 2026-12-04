@@ -20,6 +20,8 @@ export interface Track {
   favorite: boolean;
   fileSize: number;
   modifiedAt: number;
+  sourceUrl: string | null;
+  coverUrl: string | null;
 }
 
 export interface Playlist {
@@ -179,6 +181,8 @@ export const importAudio = (paths: string[]) => invoke<ImportReport>("import_aud
 
 export const startDownload = (url: string, playlist: boolean) =>
   invoke<string>("start_download", { url, playlist });
+
+export const resolveCover = (id: number) => invoke<string | null>("resolve_cover", { id });
 
 export const updatePresence = (presence: Presence) =>
   invoke<boolean>("update_presence", { presence });
