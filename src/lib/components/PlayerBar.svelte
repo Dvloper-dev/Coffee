@@ -26,7 +26,7 @@
 
 <footer class="bar">
   <div class="track">
-    <div class="art" class:spinning={app.playing}>
+    <div class="art" class:live={app.playing}>
       {#if art}
         <img src={art} alt="" draggable="false" />
       {:else}
@@ -116,6 +116,8 @@
             scrubbing = false;
           }
         }}
+        onpointercancel={() => (scrubbing = false)}
+        onlostpointercapture={() => (scrubbing = false)}
         onkeydown={(event) => {
           if (event.key === "ArrowRight") {
             app.seekTo(ratio + 0.02);
@@ -210,7 +212,7 @@
     transition: transform var(--dur-base) var(--ease-out-back);
   }
 
-  .art.spinning {
+  .art.live {
     transform: scale(1.02);
   }
 

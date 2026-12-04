@@ -100,8 +100,6 @@ pub struct BackgroundSettings {
     pub blur: f32,
     #[serde(default = "default_one")]
     pub brightness: f32,
-    #[serde(default)]
-    pub scrim: f32,
 }
 
 impl Default for BackgroundSettings {
@@ -112,7 +110,6 @@ impl Default for BackgroundSettings {
             focal_y: default_focal(),
             blur: 0.0,
             brightness: 1.0,
-            scrim: 0.0,
         }
     }
 }
@@ -158,8 +155,6 @@ pub struct DownloadSettings {
     pub quality: String,
     #[serde(default = "default_true")]
     pub embed_thumbnail: bool,
-    #[serde(default = "default_true")]
-    pub embed_metadata: bool,
     #[serde(default)]
     pub cookies_file: Option<String>,
 }
@@ -170,7 +165,6 @@ impl Default for DownloadSettings {
             format: default_format(),
             quality: default_quality(),
             embed_thumbnail: true,
-            embed_metadata: true,
             cookies_file: None,
         }
     }
@@ -187,8 +181,6 @@ pub struct Settings {
     pub downloads: DownloadSettings,
     #[serde(default = "default_true")]
     pub lyrics_enabled: bool,
-    #[serde(default = "default_true")]
-    pub hard_delete_confirm: bool,
 }
 
 impl Default for Settings {
@@ -201,7 +193,6 @@ impl Default for Settings {
             discord: DiscordSettings::default(),
             downloads: DownloadSettings::default(),
             lyrics_enabled: true,
-            hard_delete_confirm: true,
         }
     }
 }
@@ -235,7 +226,6 @@ impl Settings {
         self.audio.volume = self.audio.volume.clamp(0.0, 1.0);
         self.background.brightness = self.background.brightness.clamp(0.2, 1.6);
         self.background.blur = self.background.blur.clamp(0.0, 40.0);
-        self.background.scrim = self.background.scrim.clamp(0.0, 1.0);
         self.background.focal_x = self.background.focal_x.clamp(0.0, 100.0);
         self.background.focal_y = self.background.focal_y.clamp(0.0, 100.0);
         for band in self.audio.eq.iter_mut() {

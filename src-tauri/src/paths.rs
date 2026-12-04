@@ -7,7 +7,6 @@ pub struct Paths {
     pub cache: PathBuf,
     pub art: PathBuf,
     pub lyrics: PathBuf,
-    pub themes: PathBuf,
     pub fonts: PathBuf,
     pub backgrounds: PathBuf,
     pub library: PathBuf,
@@ -37,7 +36,6 @@ impl Paths {
         let paths = Self {
             art: cache.join("art"),
             lyrics: cache.join("lyrics"),
-            themes: data.join("themes"),
             fonts: data.join("fonts"),
             backgrounds: data.join("backgrounds"),
             settings_file: data.join("settings.json"),
@@ -51,7 +49,6 @@ impl Paths {
         ensure(&paths.cache);
         ensure(&paths.art);
         ensure(&paths.lyrics);
-        ensure(&paths.themes);
         ensure(&paths.fonts);
         ensure(&paths.backgrounds);
         ensure(&paths.library);

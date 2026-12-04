@@ -352,6 +352,17 @@ pub fn create_playlist(conn: &Connection, name: &str) -> Result<i64, String> {
     Ok(conn.last_insert_rowid())
 }
 
+pub fn playlist_cover(conn: &Connection, id: i64) -> Result<Option<String>, String> {
+    conn.query_row(
+        "SELECT cover_path FROM playlists WHERE id = ?1",
+        params![id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map(Option::flatten)
+    .map_err(|e| e.to_string())
+}
+
 pub fn set_playlist_cover(conn: &Connection, id: i64, cover: Option<&str>) -> Result<(), String> {
     conn.execute(
         "UPDATE playlists SET cover_path = ?2 WHERE id = ?1",

@@ -60,7 +60,6 @@ export interface BackgroundSettings {
   focalY: number;
   blur: number;
   brightness: number;
-  scrim: number;
 }
 
 export interface FontSettings {
@@ -80,7 +79,6 @@ export interface DownloadSettings {
   format: string;
   quality: string;
   embedThumbnail: boolean;
-  embedMetadata: boolean;
   cookiesFile: string | null;
 }
 
@@ -92,15 +90,10 @@ export interface Settings {
   discord: DiscordSettings;
   downloads: DownloadSettings;
   lyricsEnabled: boolean;
-  hardDeleteConfirm: boolean;
 }
 
 export interface Environment {
   libraryPath: string;
-  dataPath: string;
-  themesPath: string;
-  fontsPath: string;
-  backgroundsPath: string;
 }
 
 export interface ToolStatus {

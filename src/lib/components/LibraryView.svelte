@@ -10,7 +10,23 @@
     y: number;
   }
 
+  const EDGE = 8;
+
   let menu = $state<MenuState | null>(null);
+  let menuEl = $state<HTMLDivElement | null>(null);
+  let confirmDelete = $state(false);
+
+  $effect(() => {
+    if (!menu || !menuEl) {
+      return;
+    }
+    const rect = menuEl.getBoundingClientRect();
+    const x = Math.max(EDGE, Math.min(menu.x, window.innerWidth - rect.width - EDGE));
+    const y = Math.max(EDGE, Math.min(menu.y, window.innerHeight - rect.height - EDGE));
+    if (x !== menu.x || y !== menu.y) {
+      menu = { ...menu, x, y };
+    }
+  });
 
   const tracks = $derived(app.filtered);
   const bare = $derived(tracks.length === 0 && app.query.trim().length === 0);
@@ -25,6 +41,7 @@
 
   function closeMenu() {
     menu = null;
+    confirmDelete = false;
   }
 
   async function addTo(playlistId: number) {
@@ -42,7 +59,14 @@
   }
 </script>
 
-<svelte:window onclick={closeMenu} />
+<svelte:window
+  onclick={closeMenu}
+  onkeydown={(event) => {
+    if (event.key === "Escape") {
+      closeMenu();
+    }
+  }}
+/>
 
 {#if !bare}
   <section class="view">
@@ -81,7 +105,7 @@
 {/if}
 
 {#if menu}
-  <div class="menu" style="left: {menu.x}px; top: {menu.y}px">
+  <div class="menu" style="left: {menu.x}px; top: {menu.y}px" bind:this={menuEl}>
     <button onclick={() => app.play(menu!.track, tracks)}>
       <Icon name="play" size={14} /> Play now
     </button>
@@ -111,8 +135,20 @@
     <button onclick={() => remove(false)}>
       <Icon name="close" size={14} /> Hide from library
     </button>
-    <button class="danger" onclick={() => remove(true)}>
-      <Icon name="trash" size={14} /> Delete file
+    <button
+      class="danger"
+      class:armed={confirmDelete}
+      onclick={(event) => {
+        if (!confirmDelete) {
+          event.stopPropagation();
+          confirmDelete = true;
+          return;
+        }
+        void remove(true);
+      }}
+    >
+      <Icon name="trash" size={14} />
+      {confirmDelete ? "Click again to delete from disk" : "Delete file"}
     </button>
   </div>
 {/if}
@@ -228,7 +264,8 @@
     background: rgba(255, 255, 255, 0.1);
   }
 
-  .menu button.danger:hover {
+  .menu button.danger:hover,
+  .menu button.danger.armed {
     color: #fff;
     background: #b4262a;
   }

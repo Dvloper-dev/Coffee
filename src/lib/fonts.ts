@@ -2,7 +2,7 @@ import { assetUrl, type FontEntry } from "./api";
 
 const loaded = new Set<string>();
 
-export async function registerFont(entry: FontEntry): Promise<string> {
+async function registerFont(entry: FontEntry): Promise<string> {
   const family = `Coffee ${entry.family}`;
   if (loaded.has(family)) {
     return family;
@@ -15,7 +15,7 @@ export async function registerFont(entry: FontEntry): Promise<string> {
   return family;
 }
 
-export function applyFontSlot(slot: "display" | "ui" | "mono", family: string | null): void {
+function applyFontSlot(slot: "display" | "ui" | "mono", family: string | null): void {
   const token = slot === "display" ? "--font-display" : slot === "ui" ? "--font-ui" : "--font-mono";
   const fallback =
     slot === "mono"

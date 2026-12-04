@@ -19,7 +19,6 @@ pub struct DownloadRequest {
     pub format: String,
     pub quality: String,
     pub embed_thumbnail: bool,
-    pub embed_metadata: bool,
     pub playlist: bool,
     pub cookies_file: Option<String>,
 }
@@ -113,7 +112,7 @@ pub fn run(app: AppHandle, id: String, request: DownloadRequest, target: &Path) 
         .arg("--no-warnings")
         .arg("--progress-template")
         .arg(format!(
-            "download:{} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.speed)s %(progress.eta)s %(info.title)s",
+            "download:{} %(progress.downloaded_bytes)s %(progress.total_bytes,progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s %(info.title)s",
             PROGRESS_TAG
         ))
         .stdout(Stdio::piped())
@@ -122,9 +121,7 @@ pub fn run(app: AppHandle, id: String, request: DownloadRequest, target: &Path) 
     if request.embed_thumbnail {
         command.arg("--embed-thumbnail");
     }
-    if request.embed_metadata {
-        command.arg("--embed-metadata");
-    }
+    command.arg("--embed-metadata");
     if !request.playlist {
         command.arg("--no-playlist");
     }

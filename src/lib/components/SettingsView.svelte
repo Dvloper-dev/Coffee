@@ -456,7 +456,23 @@
           <span class="switch"></span>
           <span class="toggle-text">
             <span>Send progress</span>
-            <small>Discord may only draw the bar for some apps.</small>
+            <small>Shows elapsed and remaining time under the track.</small>
+          </span>
+        </label>
+
+        <label class="toggle">
+          <input
+            type="checkbox"
+            checked={settings.discord.showArtwork}
+            onchange={(event) =>
+              app.patchSettings({
+                discord: { ...settings.discord, showArtwork: event.currentTarget.checked }
+              })}
+          />
+          <span class="switch"></span>
+          <span class="toggle-text">
+            <span>Show artwork</span>
+            <small>Uses the track's YouTube cover. Off hides the image entirely.</small>
           </span>
         </label>
       </article>

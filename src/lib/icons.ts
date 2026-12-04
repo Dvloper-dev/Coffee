@@ -27,7 +27,9 @@ export type IconName =
   | "link"
   | "check"
   | "wave"
-  | "home";
+  | "home"
+  | "edit"
+  | "more";
 
 export const ICONS: Record<IconName, string[]> = {
   library: [
@@ -75,7 +77,13 @@ export const ICONS: Record<IconName, string[]> = {
   link: ["M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7", "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"],
   check: ["m20 6-11 11-5-5"],
   wave: ["M2 12h3", "M7 7v10", "M12 3v18", "M17 7v10", "M22 12h-3"],
-  home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5", "M9.5 21v-6h5v6"]
+  home: ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5", "M9.5 21v-6h5v6"],
+  edit: ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"],
+  more: [
+    "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
+    "M19 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
+    "M5 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+  ]
 };
 
 export const FILLED: ReadonlySet<IconName> = new Set<IconName>(["play", "pause", "previous", "next"]);

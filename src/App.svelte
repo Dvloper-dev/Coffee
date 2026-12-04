@@ -12,17 +12,15 @@
   import { app } from "./lib/state.svelte";
   import {
     initialUpdateState,
-    restartIntoUpdate,
+    installUpdate,
     watchForUpdates,
     type UpdateState
   } from "./lib/updater";
   import {
-    applyTone,
     decodeImage,
     loadBundledBackground,
     loadDefaultBackground,
     readBackgroundInfo,
-    readImageTone,
     toAssetUrl,
     type BackgroundInfo
   } from "./lib/theme";
@@ -35,7 +33,6 @@
   const EDGE_TOP = 70;
   const EDGE_BOTTOM = 130;
 
-  let active = $state("home");
   let background = $state<BackgroundInfo | null>(null);
   let imageUrl = $state("");
   let ready = $state(false);
@@ -50,7 +47,7 @@
   let update = $state<UpdateState>({ ...initialUpdateState });
 
   const bg = $derived(app.settings?.background ?? null);
-  const canHide = $derived(active === "home" && !app.lyricsOpen && !pinned);
+  const canHide = $derived(app.view === "home" && !app.lyricsOpen && !pinned);
   const currentLine = $derived(
     app.lyricsIndex >= 0 ? (app.lyricsLines[app.lyricsIndex]?.text ?? "") : ""
   );
@@ -111,7 +108,6 @@
 
   async function applyBackground(info: BackgroundInfo): Promise<void> {
     const url = toAssetUrl(info.path);
-    applyTone(await readImageTone(info.path));
     await decodeImage(url);
     background = info;
     imageUrl = url;
@@ -204,17 +200,17 @@
   </div>
 
   <div class="layout chrome" class:dim={!chrome}>
-    <Sidebar {active} onNavigate={(id) => (active = id)} />
+    <Sidebar active={app.view} onNavigate={(id) => (app.view = id)} />
 
     <main class="main">
       <div class="surface">
-        {#if active === "home"}
+        {#if app.view === "home"}
           <div class="home-spacer" data-tauri-drag-region></div>
-        {:else if active === "library"}
+        {:else if app.view === "library"}
           <LibraryView />
-        {:else if active === "playlists"}
+        {:else if app.view === "playlists"}
           <PlaylistsView />
-        {:else if active === "download"}
+        {:else if app.view === "download"}
           <DownloadView />
         {:else}
           <SettingsView onBackground={changeBackground} />
@@ -235,7 +231,7 @@
     <TitleBar />
   </div>
 
-  {#if active === "home"}
+  {#if app.view === "home"}
     <div class="stage">
       {#if currentLine}
         {#key app.lyricsIndex}
@@ -278,7 +274,7 @@
         <div class="update-track"><span style="width: {update.percent}%"></span></div>
       {:else}
         <span class="update-text">{update.message}</span>
-        <button onclick={() => void restartIntoUpdate()}>Restart</button>
+        <button onclick={() => void installUpdate()}>Restart</button>
         <button class="muted" onclick={() => (update = { ...update, stage: "idle" })}>Later</button>
       {/if}
     </div>

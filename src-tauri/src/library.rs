@@ -295,7 +295,11 @@ pub fn import_file(source: &Path, library: &Path) -> Result<Option<PathBuf>, Str
         return Ok(None);
     }
 
-    if source.starts_with(library) {
+    let inside = match (source.canonicalize(), library.canonicalize()) {
+        (Ok(file), Ok(root)) => file.starts_with(root),
+        _ => source.starts_with(library),
+    };
+    if inside {
         return Ok(Some(source.to_path_buf()));
     }
 

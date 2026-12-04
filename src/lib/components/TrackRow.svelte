@@ -61,7 +61,7 @@
   <span class="time">{clock(track.durationMs)}</span>
 
   <button class="icon" onclick={onMenu} aria-label="More">
-    <Icon name="settings" size={15} />
+    <Icon name="more" size={15} />
   </button>
 </div>
 

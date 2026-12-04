@@ -59,18 +59,14 @@ export interface DownloadJob {
 
 let toastSeed = 0;
 
-function shuffled<T>(items: T[], keepFirst: T | null): T[] {
-  const pool = items.filter((item) => item !== keepFirst);
+function shuffled(items: Track[], first: Track | null): Track[] {
+  const lead = first ? items.find((item) => item.id === first.id) : undefined;
+  const pool = items.filter((item) => item.id !== lead?.id);
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
-    const a = pool[i];
-    const b = pool[j];
-    if (a !== undefined && b !== undefined) {
-      pool[i] = b;
-      pool[j] = a;
-    }
+    [pool[i], pool[j]] = [pool[j] as Track, pool[i] as Track];
   }
-  return keepFirst ? [keepFirst, ...pool] : pool;
+  return lead ? [lead, ...pool] : pool;
 }
 
 class CoffeeState {
@@ -88,8 +84,11 @@ class CoffeeState {
   importing = $state(false);
   lastScan = $state<ScanReport | null>(null);
 
+  view = $state("home");
+
   current = $state<Track | null>(null);
   queue = $state<Track[]>([]);
+  private baseQueue: Track[] = [];
   queueIndex = $state(-1);
   playing = $state(false);
   positionMs = $state(0);
@@ -192,18 +191,32 @@ class CoffeeState {
 
     await listen<DownloadOutcome>("download:finished", (event) => {
       const payload = event.payload;
-      this.downloads = this.downloads.map((job) =>
-        job.id === payload.id
-          ? {
-              ...job,
-              done: true,
-              success: payload.success,
-              percent: payload.success ? 100 : job.percent,
-              stage: payload.success ? "done" : "failed",
-              message: payload.message
-            }
-          : job
-      );
+      const finish = (job: DownloadJob): DownloadJob => ({
+        ...job,
+        done: true,
+        success: payload.success,
+        percent: payload.success ? 100 : job.percent,
+        stage: payload.success ? "done" : "failed",
+        message: payload.message
+      });
+      const known = this.downloads.some((job) => job.id === payload.id);
+      this.downloads = known
+        ? this.downloads.map((job) => (job.id === payload.id ? finish(job) : job))
+        : [
+            finish({
+              id: payload.id,
+              url: payload.url,
+              title: "",
+              percent: 0,
+              speed: "",
+              eta: "",
+              stage: "",
+              done: false,
+              success: false,
+              message: ""
+            }),
+            ...this.downloads
+          ];
       this.toast(
         payload.success ? `Saved ${payload.message}` : payload.message,
         payload.success ? "success" : "error"
@@ -257,7 +270,9 @@ class CoffeeState {
 
     clearInterval(this.presenceTimer);
     this.presenceTimer = window.setInterval(() => {
-      void this.pushPresence();
+      if (this.current) {
+        void this.pushPresence();
+      }
     }, 8000);
   }
 
@@ -304,9 +319,9 @@ class CoffeeState {
     if (!this.settings) {
       return;
     }
+    clearTimeout(this.saveTimer);
     try {
-      const saved = await saveSettings($state.snapshot(this.settings) as Settings);
-      this.settings = saved;
+      await saveSettings($state.snapshot(this.settings) as Settings);
     } catch (error) {
       this.toast(String(error), "error");
     }
@@ -387,29 +402,32 @@ class CoffeeState {
     this.playlistTracks = id === null ? [] : await getPlaylistTracks(id);
   }
 
-  async play(track: Track, source?: Track[]): Promise<void> {
-    const list = source ?? this.filtered;
-    const base = list.length > 0 ? list : [track];
-    const ordered = this.shuffle ? shuffled(base, track) : base;
-
-    this.queue = ordered;
-    this.queueIndex = ordered.findIndex((item) => item.id === track.id);
+  private async start(track: Track, index: number): Promise<void> {
+    this.queueIndex = index;
     this.current = track;
     this.positionMs = 0;
     this.durationMs = track.durationMs;
 
     engine.load(assetUrl(track.path));
     this.applyAudioSettings();
+    void this.loadLyrics(track);
 
     try {
       await engine.play();
       void markPlayed(track.id);
-    } catch (error) {
-      this.toast(String(error), "error");
+    } catch {
+      this.playing = false;
+      this.toast(`Could not play ${track.title}`, "error");
     }
 
-    void this.loadLyrics(track);
     void this.pushPresence();
+  }
+
+  async play(track: Track, source?: Track[]): Promise<void> {
+    const list = source ?? this.filtered;
+    this.baseQueue = list.length > 0 ? [...list] : [track];
+    this.queue = this.shuffle ? shuffled(this.baseQueue, track) : this.baseQueue;
+    await this.start(track, this.queue.findIndex((item) => item.id === track.id));
   }
 
   async toggle(): Promise<void> {
@@ -420,17 +438,20 @@ class CoffeeState {
       }
       return;
     }
-    if (engine.element.paused) {
-      await engine.play();
-    } else {
+    if (!engine.element.paused) {
       engine.pause();
+      return;
+    }
+    try {
+      await engine.play();
+    } catch {
+      this.toast(`Could not play ${this.current.title}`, "error");
     }
   }
 
   async next(auto = false): Promise<void> {
     if (this.repeat === "one" && auto && this.current) {
-      engine.seek(0);
-      await engine.play();
+      await this.start(this.current, this.queueIndex);
       return;
     }
 
@@ -451,22 +472,13 @@ class CoffeeState {
 
     const track = this.queue[index];
     if (track) {
-      this.queueIndex = index;
-      this.current = track;
-      this.positionMs = 0;
-      this.durationMs = track.durationMs;
-      engine.load(assetUrl(track.path));
-      this.applyAudioSettings();
-      await engine.play();
-      void markPlayed(track.id);
-      void this.loadLyrics(track);
-      void this.pushPresence();
+      await this.start(track, index);
     }
   }
 
   async previous(): Promise<void> {
     if (this.positionMs > 4000) {
-      engine.seek(0);
+      this.seekTo(0);
       return;
     }
     if (this.queue.length === 0) {
@@ -475,15 +487,7 @@ class CoffeeState {
     const index = this.queueIndex - 1 < 0 ? this.queue.length - 1 : this.queueIndex - 1;
     const track = this.queue[index];
     if (track) {
-      this.queueIndex = index;
-      this.current = track;
-      this.positionMs = 0;
-      this.durationMs = track.durationMs;
-      engine.load(assetUrl(track.path));
-      this.applyAudioSettings();
-      await engine.play();
-      void this.loadLyrics(track);
-      void this.pushPresence();
+      await this.start(track, index);
     }
   }
 
@@ -494,14 +498,24 @@ class CoffeeState {
     const target = (this.durationMs * Math.min(1, Math.max(0, ratio))) / 1000;
     engine.seek(target);
     this.positionMs = target * 1000;
+    if (this.lyricsLines.length > 0) {
+      this.lyricsIndex = activeLine(this.lyricsLines, this.positionMs + 180);
+    }
+    void this.pushPresence();
+  }
+
+  private syncQueueIndex(): void {
+    const id = this.current?.id;
+    this.queueIndex = id === undefined ? -1 : this.queue.findIndex((item) => item.id === id);
   }
 
   toggleShuffle(): void {
     this.shuffle = !this.shuffle;
-    if (this.shuffle && this.current) {
-      this.queue = shuffled(this.queue, this.current);
-      this.queueIndex = 0;
+    if (this.baseQueue.length === 0) {
+      return;
     }
+    this.queue = this.shuffle ? shuffled(this.baseQueue, this.current) : this.baseQueue;
+    this.syncQueueIndex();
   }
 
   cycleRepeat(): void {
@@ -509,32 +523,56 @@ class CoffeeState {
   }
 
   async toggleFavorite(track: Track): Promise<void> {
-    await setFavorite(track.id, !track.favorite);
-    this.tracks = this.tracks.map((item) =>
-      item.id === track.id ? { ...item, favorite: !item.favorite } : item
-    );
+    const favorite = !track.favorite;
+    try {
+      await setFavorite(track.id, favorite);
+    } catch (error) {
+      this.toast(String(error), "error");
+      return;
+    }
+    const apply = (item: Track) => (item.id === track.id ? { ...item, favorite } : item);
+    this.tracks = this.tracks.map(apply);
+    this.playlistTracks = this.playlistTracks.map(apply);
+    this.queue = this.queue.map(apply);
+    this.baseQueue = this.baseQueue.map(apply);
     if (this.current?.id === track.id) {
-      this.current = { ...this.current, favorite: !this.current.favorite };
+      this.current = { ...this.current, favorite };
     }
   }
 
   async remove(track: Track, hard: boolean): Promise<void> {
+    if (hard && this.current?.id === track.id) {
+      engine.stop();
+    }
+
     try {
       await deleteTrack(track.id, hard);
-      this.tracks = this.tracks.filter((item) => item.id !== track.id);
-      this.playlistTracks = this.playlistTracks.filter((item) => item.id !== track.id);
-      this.queue = this.queue.filter((item) => item.id !== track.id);
-      if (this.current?.id === track.id) {
-        engine.pause();
-        this.current = null;
-        this.positionMs = 0;
-        this.durationMs = 0;
-        void clearPresence();
-      }
-      this.toast(hard ? `Deleted ${track.title}` : `Removed ${track.title} from library`, "success");
     } catch (error) {
       this.toast(String(error), "error");
+      return;
     }
+
+    const keep = (item: Track) => item.id !== track.id;
+    this.tracks = this.tracks.filter(keep);
+    this.playlistTracks = this.playlistTracks.filter(keep);
+    this.queue = this.queue.filter(keep);
+    this.baseQueue = this.baseQueue.filter(keep);
+
+    if (this.current?.id === track.id) {
+      engine.stop();
+      this.current = null;
+      this.playing = false;
+      this.positionMs = 0;
+      this.durationMs = 0;
+      this.lyricsLines = [];
+      this.lyricsPlain = "";
+      this.lyricsIndex = -1;
+      void clearPresence();
+    }
+    this.syncQueueIndex();
+    void this.refreshPlaylists();
+
+    this.toast(hard ? `Deleted ${track.title}` : `Removed ${track.title} from library`, "success");
   }
 
   async newPlaylist(name: string, cover: string | null = null): Promise<void> {
@@ -590,11 +628,29 @@ class CoffeeState {
   }
 
   async download(url: string, playlist: boolean): Promise<void> {
+    let id: string;
     try {
-      await startDownload(url, playlist);
-      this.toast("Download queued", "info");
+      id = await startDownload(url, playlist);
     } catch (error) {
       this.toast(String(error), "error");
+      return;
+    }
+    if (!this.downloads.some((job) => job.id === id)) {
+      this.downloads = [
+        {
+          id,
+          url,
+          title: "",
+          percent: 0,
+          speed: "",
+          eta: "",
+          stage: "starting",
+          done: false,
+          success: false,
+          message: ""
+        },
+        ...this.downloads
+      ];
     }
   }
 
@@ -615,18 +671,18 @@ class CoffeeState {
     this.lyricsPlain = result.plain;
   }
 
-  private covers = new Map<number, string | null>();
+  private covers = new Map<number, Promise<string | null>>();
 
-  async coverFor(track: Track): Promise<string | null> {
+  private coverFor(track: Track): Promise<string | null> {
     if (track.coverUrl) {
-      return track.coverUrl;
+      return Promise.resolve(track.coverUrl);
     }
-    if (this.covers.has(track.id)) {
-      return this.covers.get(track.id) ?? null;
+    let pending = this.covers.get(track.id);
+    if (!pending) {
+      pending = resolveCover(track.id).catch(() => null);
+      this.covers.set(track.id, pending);
     }
-    const url = await resolveCover(track.id).catch(() => null);
-    this.covers.set(track.id, url);
-    return url;
+    return pending;
   }
 
   async pushPresence(): Promise<void> {

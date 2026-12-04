@@ -27,19 +27,48 @@
     draftCover = null;
   }
 
-  async function commitRename(id: number) {
-    if (renameDraft.trim().length > 0) {
-      await app.renameList(id, renameDraft.trim());
+  function openList(id: number) {
+    void app.openPlaylist(id);
+    app.view = "library";
+  }
+
+  function beginRename(id: number, name: string) {
+    renaming = id;
+    renameDraft = name;
+  }
+
+  async function finishRename(save: boolean) {
+    const id = renaming;
+    if (id === null) {
+      return;
     }
     renaming = null;
+    const name = renameDraft.trim();
+    if (save && name.length > 0) {
+      await app.renameList(id, name);
+    }
+  }
+
+  function focusSelect(node: HTMLInputElement) {
+    node.focus();
+    node.select();
   }
 </script>
+
+{#snippet cover(path: string | null)}
+  <span class="cover">
+    {#if path}
+      <img src={assetUrl(path)} alt="" draggable="false" />
+    {:else}
+      <Icon name="playlists" size={24} />
+    {/if}
+  </span>
+{/snippet}
 
 <section class="view">
   <header class="head">
     <div class="titles">
       <h2>Playlists</h2>
-      <p>{app.playlists.length} {app.playlists.length === 1 ? "playlist" : "playlists"}</p>
     </div>
 
     <form
@@ -81,41 +110,34 @@
     <div class="grid">
       {#each app.playlists as playlist (playlist.id)}
         <article class="card">
-          <button
-            class="face"
-            onclick={() => {
-              void app.openPlaylist(playlist.id);
-            }}
-          >
-            <span class="cover">
-              {#if playlist.coverPath}
-                <img src={assetUrl(playlist.coverPath)} alt="" draggable="false" />
-              {:else}
-                <Icon name="playlists" size={24} />
-              {/if}
-            </span>
-            <span class="meta">
-              {#if renaming === playlist.id}
+          {#if renaming === playlist.id}
+            <div class="face">
+              {@render cover(playlist.coverPath)}
+              <span class="meta">
                 <input
                   class="rename"
                   bind:value={renameDraft}
-                  onclick={(event) => event.stopPropagation()}
+                  use:focusSelect
                   onkeydown={(event) => {
                     if (event.key === "Enter") {
-                      void commitRename(playlist.id);
-                    }
-                    if (event.key === "Escape") {
-                      renaming = null;
+                      void finishRename(true);
+                    } else if (event.key === "Escape") {
+                      void finishRename(false);
                     }
                   }}
-                  onblur={() => void commitRename(playlist.id)}
+                  onblur={() => void finishRename(true)}
                   spellcheck="false"
                 />
-              {:else}
+              </span>
+            </div>
+          {:else}
+            <button class="face" onclick={() => openList(playlist.id)}>
+              {@render cover(playlist.coverPath)}
+              <span class="meta">
                 <span class="name">{playlist.name}</span>
-              {/if}
-            </span>
-          </button>
+              </span>
+            </button>
+          {/if}
 
           <div class="tools">
             <button
@@ -129,14 +151,8 @@
             >
               <Icon name="folder" size={14} />
             </button>
-            <button
-              aria-label="Rename"
-              onclick={() => {
-                renaming = playlist.id;
-                renameDraft = playlist.name;
-              }}
-            >
-              <Icon name="settings" size={14} />
+            <button aria-label="Rename" onclick={() => beginRename(playlist.id, playlist.name)}>
+              <Icon name="edit" size={14} />
             </button>
             <button
               class="danger"
@@ -176,12 +192,6 @@
     letter-spacing: -0.02em;
     color: var(--text-primary);
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-  }
-
-  .titles p {
-    font-size: 12px;
-    color: var(--text-secondary);
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   }
 
   .create {

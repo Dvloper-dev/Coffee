@@ -1,7 +1,6 @@
 mod db;
 mod download;
 mod library;
-mod palette;
 mod paths;
 mod rpc;
 mod settings;
@@ -16,7 +15,7 @@ use serde::Serialize;
 use settings::Settings;
 use std::path::PathBuf;
 use std::sync::{Mutex, RwLock};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct AppState {
     pub paths: Paths,
@@ -31,8 +30,6 @@ pub struct AppState {
 pub struct BackgroundInfo {
     pub path: String,
     pub name: String,
-    pub width: u32,
-    pub height: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,10 +50,6 @@ pub struct FontEntry {
 #[serde(rename_all = "camelCase")]
 pub struct Environment {
     pub library_path: String,
-    pub data_path: String,
-    pub themes_path: String,
-    pub fonts_path: String,
-    pub backgrounds_path: String,
 }
 
 fn resolve_asset(app: &AppHandle, relative: &str) -> Option<PathBuf> {
@@ -78,15 +71,15 @@ fn resolve_asset(app: &AppHandle, relative: &str) -> Option<PathBuf> {
 
 fn read_background(path: String) -> Result<BackgroundInfo, String> {
     let p = PathBuf::from(&path);
-    let dims = image::image_dimensions(&p).map_err(|e| e.to_string())?;
+    if !p.is_file() {
+        return Err("background image not found".to_string());
+    }
     Ok(BackgroundInfo {
         name: p
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| "background".to_string()),
         path,
-        width: dims.0,
-        height: dims.1,
     })
 }
 
@@ -127,17 +120,6 @@ async fn background_info(path: String) -> Result<BackgroundInfo, String> {
 }
 
 #[tauri::command]
-async fn image_tone(path: String) -> Result<palette::ImageTone, String> {
-    palette::read_tone(&PathBuf::from(path)).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn reveal_window(window: WebviewWindow) -> Result<(), String> {
-    window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 fn report(level: String, message: String) {
     eprintln!("[coffee::{}] {}", level, message);
 }
@@ -151,13 +133,7 @@ async fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
         .map_err(|_| "settings lock poisoned".to_string())
 }
 
-#[tauri::command]
-async fn save_settings(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    value: Settings,
-) -> Result<Settings, String> {
-    let mut next = value;
+fn commit_settings(state: &AppState, mut next: Settings) -> Result<Settings, String> {
     next.clamp();
     next.save(&state.paths.settings_file)?;
 
@@ -169,49 +145,33 @@ async fn save_settings(
         }
     }
 
-    let mut guard = state
+    *state
         .settings
         .write()
-        .map_err(|_| "settings lock poisoned".to_string())?;
-    *guard = next.clone();
-    drop(guard);
-
-    let _ = app.emit("settings:changed", &next);
+        .map_err(|_| "settings lock poisoned".to_string())? = next.clone();
     Ok(next)
 }
 
 #[tauri::command]
-async fn reset_settings(app: AppHandle, state: State<'_, AppState>) -> Result<Settings, String> {
-    let mut next = Settings {
-        library_paths: vec![state.paths.library.to_string_lossy().to_string()],
-        ..Settings::default()
-    };
-    next.clamp();
-    next.save(&state.paths.settings_file)?;
+async fn save_settings(state: State<'_, AppState>, value: Settings) -> Result<Settings, String> {
+    commit_settings(&state, value)
+}
 
-    if let Ok(mut rpc) = state.rpc.lock() {
-        rpc.set_application_id(next.discord.application_id.clone());
-    }
-
-    let mut guard = state
-        .settings
-        .write()
-        .map_err(|_| "settings lock poisoned".to_string())?;
-    *guard = next.clone();
-    drop(guard);
-
-    let _ = app.emit("settings:changed", &next);
-    Ok(next)
+#[tauri::command]
+async fn reset_settings(state: State<'_, AppState>) -> Result<Settings, String> {
+    commit_settings(
+        &state,
+        Settings {
+            library_paths: vec![state.paths.library.to_string_lossy().to_string()],
+            ..Settings::default()
+        },
+    )
 }
 
 #[tauri::command]
 fn environment(state: State<'_, AppState>) -> Environment {
     Environment {
         library_path: state.paths.library.to_string_lossy().to_string(),
-        data_path: state.paths.data.to_string_lossy().to_string(),
-        themes_path: state.paths.themes.to_string_lossy().to_string(),
-        fonts_path: state.paths.fonts.to_string_lossy().to_string(),
-        backgrounds_path: state.paths.backgrounds.to_string_lossy().to_string(),
     }
 }
 
@@ -370,7 +330,7 @@ async fn set_playlist_cover(
     let stored = match cover {
         Some(source) => {
             let from = PathBuf::from(&source);
-            if !from.exists() {
+            if !from.is_file() {
                 return Err("image not found".to_string());
             }
             let extension = from
@@ -381,7 +341,7 @@ async fn set_playlist_cover(
             let target = state
                 .paths
                 .art
-                .join(format!("playlist-{}.{}", id, extension));
+                .join(format!("playlist-{}-{}.{}", id, db::now(), extension));
             std::fs::copy(&from, &target).map_err(|e| e.to_string())?;
             Some(target.to_string_lossy().to_string())
         }
@@ -389,7 +349,21 @@ async fn set_playlist_cover(
     };
 
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
-    db::set_playlist_cover(&conn, id, stored.as_deref())
+    let previous = db::playlist_cover(&conn, id)?;
+    db::set_playlist_cover(&conn, id, stored.as_deref())?;
+    drop(conn);
+
+    remove_owned_file(&state, previous.as_deref());
+    Ok(())
+}
+
+fn remove_owned_file(state: &AppState, path: Option<&str>) {
+    if let Some(path) = path {
+        let path = PathBuf::from(path);
+        if path.starts_with(&state.paths.art) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 #[tauri::command]
@@ -401,7 +375,12 @@ async fn rename_playlist(state: State<'_, AppState>, id: i64, name: String) -> R
 #[tauri::command]
 async fn delete_playlist(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
-    db::delete_playlist(&conn, id)
+    let cover = db::playlist_cover(&conn, id)?;
+    db::delete_playlist(&conn, id)?;
+    drop(conn);
+
+    remove_owned_file(&state, cover.as_deref());
+    Ok(())
 }
 
 #[tauri::command]
@@ -428,24 +407,19 @@ async fn remove_from_playlist(
 }
 
 #[tauri::command]
-async fn delete_track(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: i64,
-    hard: bool,
-) -> Result<(), String> {
+async fn delete_track(state: State<'_, AppState>, id: i64, hard: bool) -> Result<(), String> {
     let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
     let track = db::get_track(&conn, id)?.ok_or_else(|| "track not found".to_string())?;
 
-    if hard {
-        library::delete_file(&PathBuf::from(&track.path))?;
-        db::purge(&conn, id)?;
-    } else {
-        db::soft_delete(&conn, id)?;
+    if !hard {
+        return db::soft_delete(&conn, id);
     }
+
+    library::delete_file(&PathBuf::from(&track.path))?;
+    db::purge(&conn, id)?;
     drop(conn);
 
-    let _ = app.emit("library:track-removed", id);
+    remove_owned_file(&state, track.art_path.as_deref());
     Ok(())
 }
 
@@ -491,7 +465,6 @@ fn start_download(
         format: settings.downloads.format.clone(),
         quality: settings.downloads.quality.clone(),
         embed_thumbnail: settings.downloads.embed_thumbnail,
-        embed_metadata: settings.downloads.embed_metadata,
         cookies_file: settings.downloads.cookies_file.clone(),
         playlist,
     };
@@ -625,7 +598,6 @@ async fn write_lyrics(state: State<'_, AppState>, key: String, content: String) 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -634,8 +606,6 @@ pub fn run() {
             default_background,
             background_info,
             bundled_background,
-            image_tone,
-            reveal_window,
             report,
             get_settings,
             save_settings,
@@ -680,16 +650,6 @@ pub fn run() {
                 rpc: Mutex::new(discord),
                 download_lock: Mutex::new(()),
             });
-
-            if let Some(window) = app.get_webview_window("main") {
-                let guard = window.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(3000));
-                    if matches!(guard.is_visible(), Ok(false)) {
-                        let _ = guard.show();
-                    }
-                });
-            }
 
             let scanner = handle.clone();
             std::thread::spawn(move || {

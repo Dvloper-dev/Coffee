@@ -7,6 +7,7 @@ const OP_HANDSHAKE: u32 = 0;
 const OP_FRAME: u32 = 1;
 const OP_CLOSE: u32 = 2;
 const ACTIVITY_LISTENING: u8 = 2;
+const ASSET_KEY: &str = "coffee";
 const MIN_INTERVAL: Duration = Duration::from_millis(2200);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(15);
 
@@ -148,23 +149,45 @@ impl DiscordRpc {
         self.last_sent = None;
     }
 
-    pub fn clear(&mut self) -> Result<(), String> {
-        if !self.connected {
-            return Ok(());
-        }
+    fn send_activity(&mut self, activity: serde_json::Value) -> Result<(), String> {
         let nonce = self.next_nonce();
         let payload = json!({
             "cmd": "SET_ACTIVITY",
             "nonce": nonce,
-            "args": { "pid": std::process::id(), "activity": serde_json::Value::Null }
+            "args": { "pid": std::process::id(), "activity": activity }
         })
         .to_string();
-        self.last_payload = None;
-        let result = self.write_frame(OP_FRAME, &payload);
-        if result.is_err() {
-            self.disconnect();
+
+        let exchanged = self
+            .write_frame(OP_FRAME, &payload)
+            .and_then(|()| self.read_frame());
+
+        match exchanged {
+            Ok((OP_CLOSE, body)) => {
+                self.disconnect();
+                Err(format!("discord closed the connection: {}", body))
+            }
+            Ok((_, body)) => {
+                let reply: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                if reply["evt"] == "ERROR" {
+                    Err(format!("discord rejected the activity: {}", reply["data"]))
+                } else {
+                    Ok(())
+                }
+            }
+            Err(error) => {
+                self.disconnect();
+                Err(error)
+            }
         }
-        result
+    }
+
+    pub fn clear(&mut self) -> Result<(), String> {
+        if !self.connected || self.last_payload.is_none() {
+            return Ok(());
+        }
+        self.last_payload = None;
+        self.send_activity(serde_json::Value::Null)
     }
 
     pub fn set_presence(&mut self, presence: &Presence, show_art: bool, show_time: bool) -> Result<(), String> {
@@ -179,16 +202,23 @@ impl DiscordRpc {
         });
 
         if show_art {
-            let large = presence
-                .art_url
-                .clone()
-                .unwrap_or_else(|| "coffee".to_string());
-            activity["assets"] = json!({
-                "large_image": large,
-                "large_text": if presence.album.is_empty() { "Coffee".to_string() } else { presence.album.clone() },
-                "small_image": "coffee",
-                "small_text": "Coffee"
-            });
+            let caption = if presence.album.is_empty() {
+                "Coffee".to_string()
+            } else {
+                presence.album.clone()
+            };
+            activity["assets"] = match presence.art_url.as_ref() {
+                Some(url) => json!({
+                    "large_image": url,
+                    "large_text": caption,
+                    "small_image": ASSET_KEY,
+                    "small_text": "Coffee"
+                }),
+                None => json!({
+                    "large_image": ASSET_KEY,
+                    "large_text": caption
+                }),
+            };
         }
 
         if show_time && presence.playing && presence.duration_ms > 0 {
@@ -202,40 +232,28 @@ impl DiscordRpc {
         }
 
         let fingerprint = format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}",
             presence.title,
             presence.artist,
             presence.album,
             presence.playing,
-            presence.duration_ms
+            presence.duration_ms,
+            presence.art_url.as_deref().unwrap_or(""),
+            show_art,
+            show_time
         );
 
-        if self.last_payload.as_deref() == Some(fingerprint.as_str()) {
-            if let Some(last) = self.last_sent {
-                if last.elapsed() < MIN_INTERVAL {
-                    return Ok(());
-                }
-            }
+        let unchanged = self.last_payload.as_deref() == Some(fingerprint.as_str());
+        let recent = self
+            .last_sent
+            .is_some_and(|last| last.elapsed() < MIN_INTERVAL);
+        if unchanged && recent {
+            return Ok(());
         }
 
-        let nonce = self.next_nonce();
-        let payload = json!({
-            "cmd": "SET_ACTIVITY",
-            "nonce": nonce,
-            "args": { "pid": std::process::id(), "activity": activity }
-        })
-        .to_string();
-
-        match self.write_frame(OP_FRAME, &payload) {
-            Ok(()) => {
-                self.last_payload = Some(fingerprint);
-                self.last_sent = Some(Instant::now());
-                Ok(())
-            }
-            Err(error) => {
-                self.disconnect();
-                Err(error)
-            }
-        }
+        self.send_activity(activity)?;
+        self.last_payload = Some(fingerprint);
+        self.last_sent = Some(Instant::now());
+        Ok(())
     }
 }

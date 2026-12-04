@@ -12,7 +12,9 @@ function toDecibels(multiplier: number): number {
   return 20 * Math.log10(Math.min(BASS_MAX, Math.max(BASS_MIN, multiplier)));
 }
 
-function buildImpulse(context: AudioContext, seconds: number, decay: number): AudioBuffer {
+function buildImpulse(context: AudioContext, size: number): AudioBuffer {
+  const seconds = 0.6 + size * 4.4;
+  const decay = 1.6 + size * 2.6;
   const length = Math.max(1, Math.floor(context.sampleRate * seconds));
   const impulse = context.createBuffer(2, length, context.sampleRate);
 
@@ -73,7 +75,7 @@ export class AudioEngine {
     });
 
     this.convolver = context.createConvolver();
-    this.convolver.buffer = buildImpulse(context, 2.4, 2.6);
+    this.convolver.buffer = buildImpulse(context, this.reverbSize);
 
     this.dry = context.createGain();
     this.dry.gain.value = 1;
@@ -164,7 +166,7 @@ export class AudioEngine {
       return;
     }
     this.reverbSize = clamped;
-    this.convolver.buffer = buildImpulse(this.context, 0.6 + clamped * 4.4, 1.6 + clamped * 2.6);
+    this.convolver.buffer = buildImpulse(this.context, clamped);
   }
 
   applyLimiter(enabled: boolean): void {
@@ -177,8 +179,10 @@ export class AudioEngine {
   }
 
   setSpeed(rate: number, preservePitch: boolean): void {
+    const clamped = Math.min(SPEED_MAX, Math.max(SPEED_MIN, rate));
     this.element.preservesPitch = preservePitch;
-    this.element.playbackRate = Math.min(SPEED_MAX, Math.max(SPEED_MIN, rate));
+    this.element.defaultPlaybackRate = clamped;
+    this.element.playbackRate = clamped;
   }
 
   load(src: string): void {
@@ -194,6 +198,12 @@ export class AudioEngine {
 
   pause(): void {
     this.element.pause();
+  }
+
+  stop(): void {
+    this.element.pause();
+    this.element.removeAttribute("src");
+    this.element.load();
   }
 
   seek(seconds: number): void {

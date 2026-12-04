@@ -58,7 +58,7 @@ function splitArtistTitle(title: string): { artist: string; track: string } | nu
   return { artist: match[1].trim(), track: match[2].trim() };
 }
 
-export function parseLrc(raw: string): LyricLine[] {
+function parseLrc(raw: string): LyricLine[] {
   const lines: LyricLine[] = [];
   const pattern = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
 
