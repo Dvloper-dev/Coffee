@@ -5,6 +5,7 @@ use std::process::{Command, ExitCode};
 const OWNER_REPO: &str = "liuxium-labs/Coffee";
 const ASSET_X64: &str = "Coffee-Installer-x86_64.exe";
 const ASSET_ARM64: &str = "Coffee-Installer-Arm_Aarch64.exe";
+const ASSET_X86: &str = "Coffee-Installer-x86.exe";
 
 fn native_architecture() -> &'static str {
     let reported = std::env::var("PROCESSOR_ARCHITEW6432")
@@ -14,8 +15,10 @@ fn native_architecture() -> &'static str {
 
     if reported.contains("ARM64") {
         "arm64"
-    } else {
+    } else if reported.contains("AMD64") || reported.contains("X64") {
         "x64"
+    } else {
+        "x86"
     }
 }
 
@@ -61,7 +64,11 @@ fn pause() {
 
 fn run() -> Result<(), String> {
     let arch = native_architecture();
-    let asset = if arch == "arm64" { ASSET_ARM64 } else { ASSET_X64 };
+    let asset = match arch {
+        "arm64" => ASSET_ARM64,
+        "x64" => ASSET_X64,
+        _ => ASSET_X86,
+    };
     let url = format!(
         "https://github.com/{}/releases/latest/download/{}",
         OWNER_REPO, asset
