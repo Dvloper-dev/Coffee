@@ -23,6 +23,35 @@ pub struct Presence {
     pub playing: bool,
 }
 
+const TEXT_MIN: usize = 2;
+const TEXT_MAX: usize = 128;
+
+fn discord_text(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    let units = trimmed.encode_utf16().count();
+
+    if units == 0 {
+        return None;
+    }
+    if units < TEXT_MIN {
+        return Some(format!("{}\u{200b}", trimmed));
+    }
+    if units <= TEXT_MAX {
+        return Some(trimmed.to_string());
+    }
+
+    let mut cut = String::new();
+    let mut used = 0;
+    for ch in trimmed.chars() {
+        if used + ch.len_utf16() > TEXT_MAX - 1 {
+            break;
+        }
+        used += ch.len_utf16();
+        cut.push(ch);
+    }
+    Some(format!("{}\u{2026}", cut.trim_end()))
+}
+
 #[cfg(windows)]
 fn open_pipe() -> Option<std::fs::File> {
     for index in 0..10 {
@@ -197,28 +226,25 @@ impl DiscordRpc {
 
         let mut activity = json!({
             "type": ACTIVITY_LISTENING,
-            "details": if presence.title.is_empty() { "Unknown track".to_string() } else { presence.title.clone() },
-            "state": if presence.artist.is_empty() { "Unknown artist".to_string() } else { format!("by {}", presence.artist) },
+            "details": discord_text(&presence.title).unwrap_or_else(|| "Unknown track".to_string()),
+            "state": discord_text(&presence.artist)
+                .and_then(|artist| discord_text(&format!("by {}", artist)))
+                .unwrap_or_else(|| "Unknown artist".to_string()),
         });
 
         if show_art {
-            let caption = if presence.album.is_empty() {
-                "Coffee".to_string()
-            } else {
-                presence.album.clone()
-            };
-            activity["assets"] = match presence.art_url.as_ref() {
+            let mut assets = match presence.art_url.as_ref() {
                 Some(url) => json!({
                     "large_image": url,
-                    "large_text": caption,
                     "small_image": ASSET_KEY,
                     "small_text": "Coffee"
                 }),
-                None => json!({
-                    "large_image": ASSET_KEY,
-                    "large_text": caption
-                }),
+                None => json!({ "large_image": ASSET_KEY }),
             };
+            if let Some(album) = discord_text(&presence.album) {
+                assets["large_text"] = json!(album);
+            }
+            activity["assets"] = assets;
         }
 
         if show_time && presence.playing && presence.duration_ms > 0 {
