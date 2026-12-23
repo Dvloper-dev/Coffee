@@ -9,7 +9,7 @@ Playlists obsv
 Lyrics detection
 Slow Down + Speed up with reverb
 Dsc rpc
-Streaming
+Streaming (Via YT music)
 Customization (fonts and backgrounds)
 
 
