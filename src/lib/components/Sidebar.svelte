@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import LiquidGlass from "./LiquidGlass.svelte";
   import { app } from "../state.svelte";
   import { assetUrl } from "../api";
   import type { IconName } from "../icons";
@@ -29,6 +30,7 @@
 </script>
 
 <aside class="sidebar">
+  <LiquidGlass class="side-glass" radius={22} frost={0.16} />
   <nav class="nav" style="--active-index: {activeIndex}">
     <span class="indicator" aria-hidden="true"></span>
     {#each items as item (item.id)}
@@ -79,6 +81,7 @@
   .sidebar {
     position: relative;
     z-index: 3;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     width: var(--sidebar-w);
@@ -88,6 +91,14 @@
     background: none;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
     animation: coffee-slide-left var(--dur-slower) var(--ease-out-expo) both;
+  }
+
+  .sidebar :global(.side-glass) {
+    position: absolute;
+    inset: calc(var(--titlebar-h) + 4px) 6px 10px 10px;
+    z-index: -1;
+    pointer-events: none;
+    animation: coffee-fluid-in var(--dur-slower) var(--ease-out-expo) both;
   }
 
   .sidebar :global(svg) {
@@ -109,10 +120,16 @@
     top: 6px;
     height: 38px;
     border-radius: var(--r-sm);
-    background: rgba(255, 255, 255, 0.13);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    background-color: rgba(255, 255, 255, 0.09);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter-soft);
+    -webkit-backdrop-filter: var(--glass-filter-soft);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.48),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 8px 22px rgba(0, 0, 0, 0.28);
     transform: translateY(calc(var(--active-index) * 40px));
-    transition: transform var(--dur-base) var(--ease-out-expo);
+    transition: transform 460ms var(--ease-spring);
   }
 
   .nav-item {
@@ -133,8 +150,16 @@
     color: var(--text-primary);
   }
 
+  .nav-item :global(svg) {
+    transition: transform 360ms var(--ease-spring);
+  }
+
   .nav-item:hover :global(svg) {
-    transform: scale(1.1);
+    transform: scale(1.12);
+  }
+
+  .nav-item:active :global(svg) {
+    transform: scale(0.92);
   }
 
   .nav-item.is-active {
@@ -190,7 +215,13 @@
 
   .chip.is-active {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.13);
+    background-color: rgba(255, 255, 255, 0.1);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter-soft);
+    -webkit-backdrop-filter: var(--glass-filter-soft);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
 
   .chip-name {

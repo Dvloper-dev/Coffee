@@ -14,6 +14,7 @@ import {
   listPlaylists,
   listTracks,
   markPlayed,
+  markStreamPlayed,
   removeFromPlaylist,
   resolveCover,
   renamePlaylist,
@@ -35,6 +36,7 @@ import {
 } from "./api";
 import { engine } from "./audio";
 import { activeLine, fetchLyrics, type LyricLine } from "./lyrics";
+import { ytmusicStream, ytmusicVideoAlt } from "./ytmusic";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -87,6 +89,10 @@ class CoffeeState {
   view = $state("home");
 
   current = $state<Track | null>(null);
+  streaming = $state(false);
+  trackKind = $state<"song" | "video">("song");
+  sourceTrack = $state<Track | null>(null);
+  videoAlt = $state<{ videoId: string; title: string; durationSeconds: number } | null>(null);
   queue = $state<Track[]>([]);
   private baseQueue: Track[] = [];
   queueIndex = $state(-1);
@@ -107,6 +113,7 @@ class CoffeeState {
   private frame = 0;
   private presenceTimer = 0;
   private saveTimer = 0;
+  private pendingSeekMs = 0;
 
   get filtered(): Track[] {
     const needle = this.query.trim().toLowerCase();
@@ -230,7 +237,14 @@ class CoffeeState {
     const element = engine.element;
 
     element.addEventListener("loadedmetadata", () => {
-      this.durationMs = Number.isFinite(element.duration) ? element.duration * 1000 : 0;
+      this.durationMs = Number.isFinite(element.duration)
+        ? element.duration * 1000
+        : this.durationMs;
+      if (this.pendingSeekMs > 0) {
+        engine.seek(this.pendingSeekMs / 1000);
+        this.positionMs = this.pendingSeekMs;
+        this.pendingSeekMs = 0;
+      }
     });
 
     element.addEventListener("ended", () => {
@@ -408,13 +422,48 @@ class CoffeeState {
     this.positionMs = 0;
     this.durationMs = track.durationMs;
 
-    engine.load(assetUrl(track.path));
+    this.trackKind = track.kind ?? "song";
+    this.videoAlt = null;
+
+    const remote = track.path.length === 0 && !!track.videoId;
+    let source = "";
+
+    if (remote) {
+      try {
+        source = await ytmusicStream(track.videoId as string);
+      } catch (error) {
+        this.playing = false;
+        this.streaming = false;
+        this.current = null;
+        this.toast(String(error), "error");
+        return;
+      }
+    } else {
+      source = assetUrl(track.path);
+    }
+
+    this.streaming = remote;
+    if (remote) {
+      if (this.trackKind !== "video") {
+        this.sourceTrack = track;
+        void this.resolveVideoAlt(track);
+      }
+    } else {
+      this.sourceTrack = null;
+      this.videoAlt = null;
+    }
+
+    engine.load(source);
     this.applyAudioSettings();
     void this.loadLyrics(track);
 
     try {
       await engine.play();
-      void markPlayed(track.id);
+      if (track.id > 0) {
+        void markPlayed(track.id);
+      } else if (track.videoId) {
+        void markStreamPlayed(track.videoId, track.title, track.artist);
+      }
     } catch {
       this.playing = false;
       this.toast(`Could not play ${track.title}`, "error");
@@ -428,6 +477,67 @@ class CoffeeState {
     this.baseQueue = list.length > 0 ? [...list] : [track];
     this.queue = this.shuffle ? shuffled(this.baseQueue, track) : this.baseQueue;
     await this.start(track, this.queue.findIndex((item) => item.id === track.id));
+  }
+
+  async playStream(track: Track, source: Track[] = []): Promise<void> {
+    this.baseQueue = source.length > 0 ? [...source] : [track];
+    this.queue = this.shuffle ? shuffled(this.baseQueue, track) : this.baseQueue;
+    await this.start(track, this.queue.findIndex((item) => item.id === track.id));
+  }
+
+  private async resolveVideoAlt(track: Track): Promise<void> {
+    const videoId = track.videoId;
+    if (!videoId) {
+      return;
+    }
+    try {
+      const answer = await ytmusicVideoAlt(videoId, track.title, track.artist);
+      if (this.current?.videoId !== videoId || this.trackKind !== "song") {
+        return;
+      }
+      this.videoAlt = answer.videoId
+        ? {
+            videoId: answer.videoId,
+            title: answer.title ?? track.title,
+            durationSeconds: answer.durationSeconds ?? 0
+          }
+        : null;
+    } catch {
+      this.videoAlt = null;
+    }
+  }
+
+  async switchSource(kind: "song" | "video"): Promise<void> {
+    const current = this.current;
+    if (!current || this.trackKind === kind) {
+      return;
+    }
+
+    const target =
+      kind === "video"
+        ? this.videoAlt
+        : this.sourceTrack?.videoId
+          ? {
+              videoId: this.sourceTrack.videoId,
+              title: this.sourceTrack.title,
+              durationSeconds: this.sourceTrack.durationMs / 1000
+            }
+          : null;
+
+    if (!target) {
+      return;
+    }
+
+    this.pendingSeekMs = this.positionMs;
+    await this.start(
+      {
+        ...current,
+        videoId: target.videoId,
+        kind,
+        durationMs: target.durationSeconds > 0 ? target.durationSeconds * 1000 : current.durationMs
+      },
+      this.queueIndex
+    );
   }
 
   async toggle(): Promise<void> {
@@ -523,6 +633,11 @@ class CoffeeState {
   }
 
   async toggleFavorite(track: Track): Promise<void> {
+    if (track.id <= 0) {
+      this.toast("This song is streaming. Download it to keep it.", "info");
+      return;
+    }
+
     const favorite = !track.favorite;
     try {
       await setFavorite(track.id, favorite);

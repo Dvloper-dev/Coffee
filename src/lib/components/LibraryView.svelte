@@ -194,17 +194,22 @@
     min-width: 260px;
     border-radius: var(--r-pill);
     color: var(--text-muted);
-    background: rgba(0, 0, 0, 0.38);
-    box-shadow: inset 0 0 0 1px var(--border);
+    background-color: rgba(0, 0, 0, 0.28);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), 0 10px 26px rgba(0, 0, 0, 0.28);
     transition:
-      background var(--dur-base) var(--ease-smooth),
-      box-shadow var(--dur-base) var(--ease-smooth);
+      background-color var(--dur-base) var(--ease-smooth),
+      box-shadow var(--dur-base) var(--ease-smooth),
+      transform var(--dur-base) var(--ease-spring);
   }
 
   .search:focus-within {
     color: var(--text-primary);
-    background: rgba(0, 0, 0, 0.54);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+    background-color: rgba(0, 0, 0, 0.42);
+    box-shadow: var(--glass-edge), 0 16px 36px rgba(0, 0, 0, 0.4);
+    transform: scale(1.012);
   }
 
   .search input {
@@ -238,10 +243,12 @@
     overflow-y: auto;
     padding: 6px;
     border-radius: var(--r-md);
-    background: rgba(10, 10, 10, 0.92);
-    backdrop-filter: blur(26px);
-    box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--border);
-    animation: coffee-rise 160ms var(--ease-out-expo) both;
+    background-color: var(--glass-tint-strong);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-lift);
+    animation: coffee-fluid-in 220ms var(--ease-out-expo) both;
   }
 
   .menu button {

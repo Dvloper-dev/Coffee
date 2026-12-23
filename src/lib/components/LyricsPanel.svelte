@@ -63,20 +63,25 @@
     flex: none;
     height: 100%;
     border-radius: var(--r-md);
-    background: rgba(0, 0, 0, 0.46);
-    box-shadow: inset 0 0 0 1px var(--border);
-    animation: panel-in var(--dur-base) var(--ease-out-expo) both;
+    background-color: var(--glass-tint-strong);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-lift);
+    animation: panel-in 420ms var(--ease-spring) both;
     overflow: hidden;
   }
 
   @keyframes panel-in {
     from {
       opacity: 0;
-      transform: translateX(22px);
+      transform: translateX(26px) scale(0.97);
+      filter: blur(6px);
     }
     to {
       opacity: 1;
       transform: none;
+      filter: blur(0);
     }
   }
 
@@ -128,9 +133,9 @@
     padding: 7px 0;
     color: var(--text-muted);
     transition:
-      color var(--dur-base) var(--ease-smooth),
-      transform var(--dur-base) var(--ease-out-expo),
-      opacity var(--dur-base) var(--ease-smooth);
+      color var(--dur-slow) var(--ease-smooth),
+      transform var(--dur-slow) var(--ease-spring),
+      opacity var(--dur-slow) var(--ease-smooth);
     transform-origin: left center;
     opacity: 0.55;
   }

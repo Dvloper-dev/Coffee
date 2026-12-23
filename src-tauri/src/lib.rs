@@ -4,6 +4,8 @@ mod library;
 mod paths;
 mod rpc;
 mod settings;
+mod stream;
+mod ytmusic;
 
 use db::{Playlist, Track};
 use download::{DownloadOutcome, DownloadRequest};
@@ -23,6 +25,7 @@ pub struct AppState {
     pub settings: RwLock<Settings>,
     pub rpc: Mutex<DiscordRpc>,
     pub download_lock: Mutex<()>,
+    pub streams: Mutex<Vec<(String, String)>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,9 +57,11 @@ pub struct Environment {
 
 fn resolve_asset(app: &AppHandle, relative: &str) -> Option<PathBuf> {
     if let Ok(dir) = app.path().resource_dir() {
-        let packaged = dir.join("assets").join(relative);
-        if packaged.exists() {
-            return Some(packaged);
+        for base in [dir.join("assets"), dir.join("_up_").join("assets")] {
+            let packaged = base.join(relative);
+            if packaged.exists() {
+                return Some(packaged);
+            }
         }
     }
     let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -105,6 +110,52 @@ async fn default_background(
     let path = resolve_asset(&app, "backgrounds/cat-listening.png")
         .ok_or_else(|| "default background is missing".to_string())?;
     read_background(path.to_string_lossy().to_string())
+}
+
+fn background_dir(app: &AppHandle) -> Option<PathBuf> {
+    if let Ok(dir) = app.path().resource_dir() {
+        for base in [dir.join("assets"), dir.join("_up_").join("assets")] {
+            let packaged = base.join("backgrounds");
+            if packaged.is_dir() {
+                return Some(packaged);
+            }
+        }
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()?
+        .join("assets")
+        .join("backgrounds");
+    dev.is_dir().then_some(dev)
+}
+
+#[tauri::command]
+async fn bundled_backgrounds(app: AppHandle) -> Result<Vec<BackgroundInfo>, String> {
+    let dir = background_dir(&app).ok_or_else(|| "background images are missing".to_string())?;
+    let entries = std::fs::read_dir(dir).map_err(|error| error.to_string())?;
+    let mut items = Vec::new();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let supported = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(|value| {
+                matches!(
+                    value.to_ascii_lowercase().as_str(),
+                    "png" | "jpg" | "jpeg" | "webp" | "bmp"
+                )
+            })
+            .unwrap_or(false);
+        if !supported {
+            continue;
+        }
+        if let Ok(info) = read_background(path.to_string_lossy().to_string()) {
+            items.push(info);
+        }
+    }
+
+    items.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(items)
 }
 
 #[tauri::command]
@@ -436,6 +487,17 @@ async fn mark_played(state: State<'_, AppState>, id: i64) -> Result<(), String> 
 }
 
 #[tauri::command]
+async fn mark_stream_played(
+    state: State<'_, AppState>,
+    video_id: String,
+    title: String,
+    artist: String,
+) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|_| "database busy".to_string())?;
+    db::mark_stream_played(&conn, &video_id, &title, &artist)
+}
+
+#[tauri::command]
 fn start_download(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -606,6 +668,7 @@ pub fn run() {
             default_background,
             background_info,
             bundled_background,
+            bundled_backgrounds,
             report,
             get_settings,
             save_settings,
@@ -633,8 +696,18 @@ pub fn run() {
             list_fonts,
             import_file,
             read_lyrics,
-            write_lyrics
+            write_lyrics,
+            ytmusic::ytmusic_status,
+            ytmusic::ytmusic_search,
+            ytmusic::ytmusic_album,
+            ytmusic::ytmusic_playlist,
+            ytmusic::ytmusic_artist,
+            ytmusic::ytmusic_video_alt,
+            ytmusic::ytmusic_recommendations,
+            mark_stream_played,
+            stream::ytmusic_stream
         ])
+        .register_asynchronous_uri_scheme_protocol(stream::protocol_scheme(), stream::protocol)
         .setup(|app| {
             let handle = app.handle().clone();
             let paths = Paths::resolve(&handle);
@@ -649,6 +722,7 @@ pub fn run() {
                 settings: RwLock::new(settings),
                 rpc: Mutex::new(discord),
                 download_lock: Mutex::new(()),
+                streams: Mutex::new(Vec::new()),
             });
 
             let scanner = handle.clone();

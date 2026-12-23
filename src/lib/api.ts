@@ -22,6 +22,8 @@ export interface Track {
   modifiedAt: number;
   sourceUrl: string | null;
   coverUrl: string | null;
+  videoId?: string | null;
+  kind?: "song" | "video";
 }
 
 export interface Playlist {
@@ -163,6 +165,8 @@ export const deleteTrack = (id: number, hard: boolean) =>
 export const setFavorite = (id: number, value: boolean) =>
   invoke<void>("set_favorite", { id, value });
 export const markPlayed = (id: number) => invoke<void>("mark_played", { id });
+export const markStreamPlayed = (videoId: string, title: string, artist: string) =>
+  invoke<void>("mark_stream_played", { videoId, title, artist });
 
 export interface ImportReport {
   imported: number;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import Icon from "./Icon.svelte";
@@ -8,6 +9,7 @@
   import { applyFonts } from "../fonts";
   import { bassLabel, percent, speedLabel } from "../format";
   import { BASS_MAX, BASS_MIN, EQ_BANDS, SPEED_MAX, SPEED_MIN } from "../audio";
+  import { listBundledBackgrounds, toAssetUrl, type BackgroundInfo } from "../theme";
 
   interface Props {
     onBackground: (path: string | null) => void;
@@ -16,7 +18,21 @@
   let { onBackground }: Props = $props();
 
   let fonts = $state<FontEntry[]>([]);
+  let backgrounds = $state<BackgroundInfo[]>([]);
   let confirmingReset = $state(false);
+
+  onMount(() => {
+    void listBundledBackgrounds()
+      .then((items) => (backgrounds = items))
+      .catch(() => (backgrounds = []));
+  });
+
+  function pickBackground(item: BackgroundInfo): void {
+    if (app.settings) {
+      app.patchSettings({ background: { ...app.settings.background, path: item.path } });
+    }
+    onBackground(item.path);
+  }
 
   const audio = $derived(app.settings?.audio ?? null);
   const settings = $derived(app.settings);
@@ -281,6 +297,22 @@
             </button>
           </div>
         </div>
+
+        {#if backgrounds.length > 0}
+          <div class="bg-grid">
+            {#each backgrounds as item (item.path)}
+              <button
+                class="bg-choice"
+                class:is-active={settings.background.path === item.path}
+                title={item.name}
+                aria-label={item.name}
+                onclick={() => pickBackground(item)}
+              >
+                <img src={toAssetUrl(item.path)} alt="" draggable="false" />
+              </button>
+            {/each}
+          </div>
+        {/if}
 
         <Slider
           label="Focal point across"
@@ -884,5 +916,38 @@
   .band-freq {
     font-size: 10px;
     color: var(--text-muted);
+  }
+
+  .bg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+  }
+
+  .bg-choice {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition:
+      transform var(--dur-base) var(--ease-spring),
+      box-shadow var(--dur-base) var(--ease-smooth);
+  }
+
+  .bg-choice img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .bg-choice:hover {
+    transform: translateY(-2px);
+  }
+
+  .bg-choice.is-active {
+    box-shadow:
+      inset 0 0 0 2px var(--text-primary),
+      0 10px 24px rgba(0, 0, 0, 0.45);
   }
 </style>

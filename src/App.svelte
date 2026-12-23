@@ -6,10 +6,13 @@
   import LibraryView from "./lib/components/LibraryView.svelte";
   import PlaylistsView from "./lib/components/PlaylistsView.svelte";
   import DownloadView from "./lib/components/DownloadView.svelte";
+  import YtMusicView from "./lib/components/YtMusicView.svelte";
   import SettingsView from "./lib/components/SettingsView.svelte";
   import LyricsPanel from "./lib/components/LyricsPanel.svelte";
   import PlayerBar from "./lib/components/PlayerBar.svelte";
   import { app } from "./lib/state.svelte";
+  import { listFonts } from "./lib/api";
+  import { applyFonts } from "./lib/fonts";
   import {
     initialUpdateState,
     installUpdate,
@@ -47,7 +50,9 @@
   let update = $state<UpdateState>({ ...initialUpdateState });
 
   const bg = $derived(app.settings?.background ?? null);
-  const canHide = $derived(app.view === "home" && !app.lyricsOpen && !pinned);
+  const canHide = $derived(
+    app.view === "home" && app.lyricsIndex >= 0 && !app.lyricsOpen && !pinned
+  );
   const currentLine = $derived(
     app.lyricsIndex >= 0 ? (app.lyricsLines[app.lyricsIndex]?.text ?? "") : ""
   );
@@ -131,6 +136,9 @@
 
     try {
       await app.init();
+      if (app.settings) {
+        await applyFonts(await listFonts(), app.settings.fonts).catch(() => undefined);
+      }
       status = "Reading your library";
       const info = await loadDefaultBackground();
       await applyBackground(info);
@@ -205,7 +213,7 @@
     <main class="main">
       <div class="surface">
         {#if app.view === "home"}
-          <div class="home-spacer" data-tauri-drag-region></div>
+          <YtMusicView />
         {:else if app.view === "library"}
           <LibraryView />
         {:else if app.view === "playlists"}
@@ -231,20 +239,13 @@
     <TitleBar />
   </div>
 
-  {#if app.view === "home"}
+  {#if app.view === "home" && app.lyricsIndex >= 0}
     <div class="stage">
-      {#if currentLine}
-        {#key app.lyricsIndex}
-          <p class="line">{currentLine}</p>
-        {/key}
-        {#if nextLine}
-          <p class="line-next">{nextLine}</p>
-        {/if}
-      {:else if app.current}
-        <div class="idle">
-          <p class="idle-title">{app.current.title}</p>
-          <p class="idle-artist">{app.current.artist || "Unknown artist"}</p>
-        </div>
+      {#key app.lyricsIndex}
+        <p class="line">{currentLine}</p>
+      {/key}
+      {#if nextLine}
+        <p class="line-next">{nextLine}</p>
       {/if}
     </div>
   {/if}
@@ -353,10 +354,6 @@
     pointer-events: none;
   }
 
-  .home-spacer {
-    flex: 1;
-  }
-
   .stage {
     position: absolute;
     inset: calc(var(--titlebar-h) + 20px) 8% 110px;
@@ -407,30 +404,6 @@
     transition: opacity var(--dur-base) var(--ease-smooth);
   }
 
-  .idle {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    animation: coffee-rise 620ms var(--ease-out-expo) both;
-  }
-
-  .idle-title {
-    font-family: var(--font-display);
-    font-size: clamp(24px, 3.4vw, 40px);
-    font-weight: 650;
-    letter-spacing: -0.025em;
-    color: var(--text-primary);
-    text-shadow: 0 3px 26px rgba(0, 0, 0, 0.76);
-  }
-
-  .idle-artist {
-    font-size: 13px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8);
-  }
-
   .main {
     flex: 1;
     min-width: 0;
@@ -465,13 +438,17 @@
     border-radius: var(--r-pill);
     font-size: 12.5px;
     color: var(--text-primary);
-    background: rgba(10, 10, 10, 0.92);
-    box-shadow: var(--shadow-md), inset 0 0 0 1px var(--border);
-    animation: coffee-rise var(--dur-base) var(--ease-out-expo) both;
+    background-color: var(--glass-tint-strong);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+    animation: coffee-rise 380ms var(--ease-spring) both;
   }
 
   .toast.ok {
-    box-shadow: var(--shadow-md), inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+    animation: coffee-rise 380ms var(--ease-spring) both;
   }
 
   .toast.error {
@@ -503,9 +480,12 @@
     gap: 10px;
     padding: 10px 12px 10px 16px;
     border-radius: var(--r-pill);
-    background: rgba(10, 10, 10, 0.92);
-    box-shadow: var(--shadow-md), inset 0 0 0 1px var(--border);
-    animation: coffee-rise var(--dur-base) var(--ease-out-expo) both;
+    background-color: var(--glass-tint-strong);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+    animation: coffee-rise 380ms var(--ease-spring) both;
   }
 
   .update-text {

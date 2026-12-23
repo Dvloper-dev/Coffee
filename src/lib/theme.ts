@@ -7,6 +7,7 @@ export interface BackgroundInfo {
 
 export const loadDefaultBackground = () => invoke<BackgroundInfo>("default_background");
 export const loadBundledBackground = () => invoke<BackgroundInfo>("bundled_background");
+export const listBundledBackgrounds = () => invoke<BackgroundInfo[]>("bundled_backgrounds");
 export const readBackgroundInfo = (path: string) =>
   invoke<BackgroundInfo>("background_info", { path });
 

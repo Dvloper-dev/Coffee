@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import LiquidGlass from "./LiquidGlass.svelte";
   import { app } from "../state.svelte";
   import { assetUrl } from "../api";
   import { bassLabel, clock, speedLabel } from "../format";
@@ -8,7 +9,7 @@
   let scrubRatio = $state(0);
 
   const track = $derived(app.current);
-  const art = $derived(track?.artPath ? assetUrl(track.artPath) : null);
+  const art = $derived(track?.artPath ? assetUrl(track.artPath) : (track?.coverUrl ?? null));
   const ratio = $derived(
     scrubbing
       ? scrubRatio
@@ -25,6 +26,7 @@
 </script>
 
 <footer class="bar">
+  <LiquidGlass class="bar-glass" radius={22} frost={0.12} />
   <div class="track">
     <div class="art" class:live={app.playing}>
       {#if art}
@@ -135,6 +137,25 @@
   </div>
 
   <div class="right">
+    {#if track && app.streaming && (app.videoAlt || app.trackKind === "video")}
+      <div class="source">
+        <button
+          class:on={app.trackKind === "song"}
+          onclick={() => app.switchSource("song")}
+          disabled={app.trackKind === "song"}
+        >
+          Song
+        </button>
+        <button
+          class:on={app.trackKind === "video"}
+          onclick={() => app.switchSource("video")}
+          disabled={!app.videoAlt}
+        >
+          Video
+        </button>
+      </div>
+    {/if}
+
     {#if audio}
       <div class="chips">
         {#if audio.bass > 1.01 || audio.bass < 0.99}
@@ -181,6 +202,7 @@
   .bar {
     position: relative;
     z-index: 5;
+    isolation: isolate;
     display: grid;
     grid-template-columns: minmax(200px, 1fr) minmax(360px, 1.6fr) minmax(200px, 1fr);
     align-items: center;
@@ -189,6 +211,13 @@
     flex: none;
     padding: 0 var(--gutter);
     animation: coffee-rise var(--dur-slower) var(--ease-out-expo) 200ms both;
+  }
+
+  .bar :global(.bar-glass) {
+    position: absolute;
+    inset: 6px calc(var(--gutter) - 10px) 10px;
+    z-index: -1;
+    pointer-events: none;
   }
 
   .track {
@@ -283,6 +312,7 @@
   .icon:hover {
     color: var(--text-primary);
     background: rgba(255, 255, 255, 0.12);
+    transform: translateY(-1px) scale(1.04);
   }
 
   .icon:active {
@@ -315,9 +345,13 @@
     border-radius: var(--r-pill);
     color: var(--accent-contrast);
     background: var(--accent);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    box-shadow:
+      0 8px 22px rgba(0, 0, 0, 0.46),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      inset 0 -7px 14px rgba(0, 0, 0, 0.1);
     transition:
-      transform var(--dur-fast) var(--ease-out-back),
+      transform 380ms var(--ease-spring),
+      box-shadow 380ms var(--ease-smooth),
       filter var(--dur-fast) var(--ease-smooth);
   }
 
@@ -415,6 +449,50 @@
     gap: 5px;
   }
 
+  .source {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: var(--r-pill);
+    background-color: rgba(0, 0, 0, 0.34);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter-soft);
+    -webkit-backdrop-filter: var(--glass-filter-soft);
+    box-shadow: var(--glass-edge);
+  }
+
+  .source button {
+    height: 22px;
+    padding: 0 10px;
+    border-radius: var(--r-pill);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    transition:
+      color var(--dur-fast) var(--ease-smooth),
+      background var(--dur-fast) var(--ease-smooth);
+  }
+
+  .source button {
+    transition:
+      color var(--dur-fast) var(--ease-smooth),
+      background-color var(--dur-base) var(--ease-smooth),
+      transform var(--dur-base) var(--ease-spring);
+  }
+
+  .source button.on {
+    color: var(--accent-contrast);
+    background: var(--accent);
+    transform: scale(1.03);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+
+  .source button:disabled {
+    opacity: 0.45;
+  }
+
   .chip {
     display: inline-flex;
     align-items: center;
@@ -425,9 +503,12 @@
     font-family: var(--font-mono);
     font-size: 10.5px;
     color: var(--text-secondary);
-    background: rgba(0, 0, 0, 0.5);
-    box-shadow: inset 0 0 0 1px var(--border);
-    animation: coffee-pop 200ms var(--ease-out-back) both;
+    background-color: rgba(0, 0, 0, 0.34);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter-soft);
+    -webkit-backdrop-filter: var(--glass-filter-soft);
+    box-shadow: var(--glass-edge);
+    animation: coffee-pop 240ms var(--ease-spring) both;
   }
 
   .chip.hot {

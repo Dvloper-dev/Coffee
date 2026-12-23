@@ -116,6 +116,14 @@ fn migrate(conn: &Connection) -> Result<(), String> {
 
         CREATE INDEX IF NOT EXISTS idx_playlist_tracks_order
             ON playlist_tracks(playlist_id, position);
+
+        CREATE TABLE IF NOT EXISTS stream_plays (
+            video_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '',
+            artist TEXT NOT NULL DEFAULT '',
+            play_count INTEGER NOT NULL DEFAULT 0,
+            last_played_at INTEGER NOT NULL DEFAULT 0
+        );
         ",
     )
     .map_err(|e| e.to_string())?;
@@ -310,6 +318,85 @@ pub fn mark_played(conn: &Connection, id: i64) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
+}
+
+pub fn mark_stream_played(
+    conn: &Connection,
+    video_id: &str,
+    title: &str,
+    artist: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO stream_plays (video_id, title, artist, play_count, last_played_at)
+         VALUES (?1, ?2, ?3, 1, ?4)
+         ON CONFLICT(video_id) DO UPDATE SET
+             play_count = play_count + 1,
+             last_played_at = excluded.last_played_at,
+             title = excluded.title,
+             artist = excluded.artist",
+        params![video_id, title, artist, now()],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// Artists the user plays most, from the library and from streamed songs.
+pub fn taste_artists(conn: &Connection, limit: usize) -> Result<Vec<String>, String> {
+    use std::collections::HashMap;
+
+    let mut scores: HashMap<String, (String, i64)> = HashMap::new();
+
+    let mut local = conn
+        .prepare(
+            "SELECT artist, SUM(play_count) AS plays FROM tracks
+             WHERE deleted = 0 AND play_count > 0 AND artist != ''
+             GROUP BY artist",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = local
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let (artist, plays) = row.map_err(|e| e.to_string())?;
+        add_score(&mut scores, &artist, plays);
+    }
+
+    let mut streamed = conn
+        .prepare(
+            "SELECT artist, SUM(play_count) AS plays FROM stream_plays
+             WHERE artist != '' GROUP BY artist",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = streamed
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let (artist, plays) = row.map_err(|e| e.to_string())?;
+        add_score(&mut scores, &artist, plays);
+    }
+
+    let mut ranked: Vec<(String, i64)> = scores.into_values().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Ok(ranked
+        .into_iter()
+        .take(limit)
+        .map(|(artist, _)| artist)
+        .collect())
+}
+
+fn add_score(scores: &mut std::collections::HashMap<String, (String, i64)>, artist: &str, plays: i64) {
+    let name = artist.trim();
+    if name.is_empty() || plays <= 0 {
+        return;
+    }
+    let entry = scores
+        .entry(name.to_lowercase())
+        .or_insert_with(|| (name.to_string(), 0));
+    entry.1 += plays;
 }
 
 pub fn list_playlists(conn: &Connection) -> Result<Vec<Playlist>, String> {

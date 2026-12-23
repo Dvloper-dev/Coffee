@@ -9,8 +9,11 @@ Playlists obsv
 Lyrics detection
 Slow Down + Speed up with reverb
 Dsc rpc
+Streaming
+Customization (fonts and backgrounds)
 
-Lwky mostly made by AI (Claude Opus 5) very helpful.
+
+Lwky mostly made by AI (Claude Opus 5 and Kimi K3.1 Pro) very helpful.
 It works like a site backend: sadly Rust frontend: Typescript aka just
 
 Skiddable i dont gaf

@@ -75,17 +75,25 @@
     padding: 0 10px;
     border-radius: var(--r-sm);
     cursor: default;
-    transition: background var(--dur-fast) var(--ease-smooth);
+    transition:
+      background var(--dur-fast) var(--ease-smooth),
+      transform 320ms var(--ease-fluid),
+      box-shadow var(--dur-base) var(--ease-smooth);
   }
 
   .row:hover,
   .row:focus-visible {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    transform: translateX(3px);
     outline: none;
   }
 
   .row.active {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.11);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
 
   .index {
@@ -158,6 +166,11 @@
     color: var(--text-muted);
     background: rgba(255, 255, 255, 0.07);
     box-shadow: inset 0 0 0 1px var(--border);
+    transition: transform 420ms var(--ease-spring);
+  }
+
+  .row:hover .art {
+    transform: scale(1.06);
   }
 
   .art img {
